@@ -12,6 +12,8 @@ Order dispatch and live tracking backend. Solo contest project, due Sun 27 Dec 2
 - Quality bar is 10/10 for backend, frontend, tests, security and docs, from step 1. No placeholder code, TODOs, swallowed errors or skipped tests.
 - Before calling a step done, review it against the brief's evaluation checklist, score each relevant area out of 10, and fix anything below 10.
 - Prefer simple, readable code over clever code. Ask before adding a dependency not listed here.
+- Never push, force-push or change the GitHub repo's visibility. I do all of that myself, and I make the repo public on submission day.
+- Commit locally only, with the GitHub no-reply email set in this repo's git config. After each step, give me the exact push command.
 
 ## Stack
 
@@ -94,7 +96,7 @@ Postgres is the source of truth for orders, offers, payments and rider load. Red
 
 All config comes from env vars, validated at startup, and listed in `.env.example`.
 `EVAL_HOOKS_ENABLED` turns on `/api/eval/actors`. `PAYMENT_WEBHOOK_SECRET` holds the webhook secret.
-The repo is public: never commit `.env`, API keys or database URLs.
+The repo becomes public on submission day, with its whole history: never commit `.env`, API keys or database URLs.
 Redis must use `maxmemory-policy noeviction`, which BullMQ needs.
 
 ## Steps
