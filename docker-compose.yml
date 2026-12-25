@@ -1,0 +1,52 @@
+# Local use only. The passwords here are not used anywhere else.
+# Only the app is published. It reaches postgres and redis by name on the Compose network.
+name: tomato-live
+
+services:
+  app:
+    build: .
+    ports:
+      - '127.0.0.1:3000:3000'
+    environment:
+      PORT: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://tomato:tomato@postgres:5432/tomato
+      REDIS_URL: redis://redis:6379
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-local-dev-webhook-secret}
+      EVAL_HOOKS_ENABLED: ${EVAL_HOOKS_ENABLED:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_PASSWORD: tomato
+      POSTGRES_DB: tomato
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, because the temporary server used during first-time setup only has a socket.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U tomato -d tomato']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    # noeviction: BullMQ breaks if Redis drops its keys. appendonly: queued jobs survive a restart.
+    command: ['redis-server', '--maxmemory-policy', 'noeviction', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:
+  redis-data:

@@ -1,0 +1,10 @@
+# Optional. Lets commands run on your own machine (npm run dev, npm test) reach Postgres and Redis.
+# `docker compose up` does not use this file. `npm run services` does.
+# If a port is taken or reserved on your machine, set POSTGRES_PORT or REDIS_PORT in .env.
+services:
+  postgres:
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-15432}:5432'
+  redis:
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-16379}:6379'

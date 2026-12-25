@@ -1,0 +1,80 @@
+import fastifyStatic from '@fastify/static';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
+import Fastify, { type FastifyInstance } from 'fastify';
+import {
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import type { Redis } from 'ioredis';
+import { healthRoutes } from './modules/health/health.routes.js';
+import type { Config } from './shared/config.js';
+import type { Database } from './shared/db.js';
+import { handleError, registerErrorHandling } from './shared/errors.js';
+import { requestId } from './shared/logger.js';
+
+export function createApp(logLevel: Config['logLevel']): FastifyInstance {
+  const app = Fastify({
+    logger: { level: logLevel }, // request headers are never logged
+    genReqId: requestId,
+    // Malformed URLs fail before routing, so they need our error format separately.
+    frameworkErrors: handleError,
+  });
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  registerErrorHandling(app);
+
+  app.addHook('onRequest', (request, reply, done) => {
+    reply.header('x-request-id', request.id).header('x-content-type-options', 'nosniff');
+    done();
+  });
+  return app;
+}
+
+export interface AppDependencies {
+  db: Database;
+  redis: Redis;
+  /** Folder of the built frontend. Left out when only the API should be served. */
+  webRoot?: string;
+}
+
+export async function registerRoutes(
+  app: FastifyInstance,
+  { db, redis, webRoot }: AppDependencies,
+): Promise<void> {
+  // Swagger only sees routes that are registered after it.
+  await app.register(swagger, {
+    openapi: {
+      openapi: '3.1.0',
+      info: {
+        title: 'Tomato Live API',
+        description: 'Order dispatch and live rider tracking.',
+        version: '0.1.0',
+      },
+      tags: [{ name: 'system', description: 'Service status' }],
+    },
+    transform: jsonSchemaTransform,
+  });
+  await app.register(swaggerUi, { routePrefix: '/docs' });
+
+  await app.register(healthRoutes(db, redis));
+
+  if (webRoot !== undefined) {
+    await app.register(fastifyStatic, {
+      root: webRoot,
+      cacheControl: false,
+      setHeaders: (reply, path) => {
+        // Built assets have a content hash in their name, so they can be cached for good.
+        const isPage = path.endsWith('.html');
+        reply.header(
+          'cache-control',
+          isPage ? 'no-cache' : 'public, max-age=31536000, immutable',
+        );
+        if (isPage) {
+          reply.header('content-security-policy', "default-src 'self'; frame-ancestors 'none'");
+        }
+      },
+    });
+  }
+}

@@ -1,0 +1,42 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--steel);
+  color: var(--vine);
+  font-family: var(--font);
+  font-size: var(--text-m);
+  font-stretch: var(--width-read);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--vine);
+  outline-offset: 3px;
+}

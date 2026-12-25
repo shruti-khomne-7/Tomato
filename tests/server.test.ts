@@ -1,0 +1,186 @@
+import type { Redis } from 'ioredis';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createApp, registerRoutes } from '../src/app.js';
+import type { HealthReport } from '../src/modules/health/health.schema.js';
+import { type RunningServer, startServer } from '../src/server.js';
+import { loadConfig } from '../src/shared/config.js';
+import { createDatabase } from '../src/shared/db.js';
+import { connectRedis } from '../src/shared/redis.js';
+import { startWorker } from '../src/worker/worker.js';
+import { TEST_DATABASE_URL, TEST_REDIS_URL } from './support/env.js';
+import { silentLog } from './support/helpers.js';
+
+const config = {
+  ...loadConfig({
+    DATABASE_URL: TEST_DATABASE_URL,
+    REDIS_URL: TEST_REDIS_URL,
+    PAYMENT_WEBHOOK_SECRET: 'test-webhook-secret',
+    LOG_LEVEL: 'silent',
+    HOST: '127.0.0.1',
+  }),
+  port: 0, // any free port
+};
+
+describe('running server', () => {
+  let server: RunningServer;
+  beforeAll(async () => {
+    server = await startServer(config);
+  });
+  afterAll(() => server.close());
+
+  it('reports Postgres, Redis and the worker as up', async () => {
+    await vi.waitFor(async () => {
+      const response = await server.app.inject('/health');
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.json<HealthReport>()).toMatchObject({
+        status: 'ok',
+        checks: { postgres: { status: 'up' }, redis: { status: 'up' } },
+        worker: { status: 'up' }, // a job has really gone through the queue
+      });
+    }, 5_000);
+  });
+
+  it('serves the docs page and an OpenAPI document that covers /health', async () => {
+    expect((await server.app.inject('/docs')).statusCode).toBe(200);
+
+    const document = (await server.app.inject('/docs/json')).json<{
+      openapi: string;
+      paths: Record<string, { get?: { responses: Record<string, unknown> } }>;
+    }>();
+    expect(document.openapi).toBe('3.1.0');
+    expect(Object.keys(document.paths['/health']?.get?.responses ?? {})).toEqual(['200', '503']);
+  });
+});
+
+describe('/health when something is down', () => {
+  const log = silentLog();
+  const cleanUps: (() => unknown)[] = [];
+  afterEach(async () => {
+    for (const cleanUp of cleanUps.splice(0)) await cleanUp();
+  });
+
+  async function healthWith(databaseUrl: string, breakRedis: (redis: Redis) => void) {
+    const db = createDatabase(databaseUrl, log);
+    const redis = await connectRedis(TEST_REDIS_URL, log, { offlineQueue: false });
+    breakRedis(redis);
+    const app = createApp('silent');
+    await registerRoutes(app, { db, redis });
+    cleanUps.push(
+      () => app.close(),
+      () => db.end(),
+      () => {
+        redis.disconnect();
+      },
+    );
+    return app.inject('/health');
+  }
+
+  it('answers 503 and names Postgres', async () => {
+    const response = await healthWith('postgres://nobody@127.0.0.1:1/none', () => undefined);
+    expect(response.statusCode).toBe(503);
+    expect(response.json<HealthReport>()).toMatchObject({
+      status: 'unavailable',
+      checks: { postgres: { status: 'down', latency_ms: null }, redis: { status: 'up' } },
+    });
+  });
+
+  it('answers 503 and names Redis', async () => {
+    const response = await healthWith(TEST_DATABASE_URL, (redis) => {
+      redis.disconnect();
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.json<HealthReport>()).toMatchObject({
+      status: 'unavailable',
+      checks: { postgres: { status: 'up' }, redis: { status: 'down', latency_ms: null } },
+      worker: { status: 'down' },
+    });
+  });
+
+  it('answers within its time limit when a dependency hangs', async () => {
+    const startedAt = performance.now();
+    const response = await healthWith(TEST_DATABASE_URL, (redis) => {
+      vi.spyOn(redis, 'get').mockReturnValue(new Promise(() => undefined));
+    });
+    expect(response.statusCode).toBe(503);
+    expect(performance.now() - startedAt).toBeLessThan(2_500);
+  });
+});
+
+describe('starting and stopping', () => {
+  it('refuses connections after it closes, and leaves nothing connected', async () => {
+    const server = await startServer(config);
+    const url = `${server.app.listeningOrigin}/health`;
+    expect((await fetch(url)).status).toBe(200);
+
+    await server.close();
+    await expect(fetch(url)).rejects.toThrow();
+
+    const db = createDatabase(TEST_DATABASE_URL, silentLog());
+    const { rows } = await db.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM pg_stat_activity
+       WHERE datname = current_database() AND pid <> pg_backend_pid()`,
+    );
+    await db.end();
+    expect(rows).toEqual([{ count: 0 }]);
+  });
+
+  it('stops startup when Redis cannot be reached', async () => {
+    await expect(startServer({ ...config, redisUrl: 'redis://127.0.0.1:1' })).rejects.toThrow(
+      'Could not connect to Redis',
+    );
+  });
+
+  it('lets the job in progress finish before the worker stops', async () => {
+    const log = silentLog();
+    const redis = await connectRedis(TEST_REDIS_URL, log, { offlineQueue: false });
+    await redis.flushdb();
+
+    // Hold the heartbeat write open so the worker is asked to stop in the middle of a job.
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let finished = false;
+    const spy = vi.spyOn(redis, 'set').mockImplementation(async () => {
+      await held;
+      finished = true;
+      return 'OK';
+    });
+
+    const worker = await startWorker(TEST_REDIS_URL, redis, log);
+    await vi.waitFor(() => {
+      expect(spy).toHaveBeenCalled();
+    }, 5_000);
+
+    let closed = false;
+    const closing = worker.close().then(() => {
+      closed = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(closed).toBe(false);
+
+    release();
+    await closing;
+    expect(finished).toBe(true);
+    await redis.quit();
+  });
+
+  it('puts the job schedule back after Redis restarts empty', async () => {
+    const log = silentLog();
+    const redis = await connectRedis(TEST_REDIS_URL, log, { offlineQueue: false });
+    const worker = await startWorker(TEST_REDIS_URL, redis, log);
+
+    // What a restart without saved data looks like: no keys, and every other connection dropped.
+    await redis.flushdb();
+    expect(await redis.exists('bull:system:repeat')).toBe(0);
+    await redis.call('CLIENT', 'KILL', 'TYPE', 'normal', 'SKIPME', 'yes');
+
+    await vi.waitFor(async () => {
+      expect(await redis.exists('bull:system:repeat')).toBe(1);
+      expect(await redis.get('worker:heartbeat')).not.toBeNull();
+    }, 10_000);
+    await worker.close();
+    await redis.quit();
+  });
+});
