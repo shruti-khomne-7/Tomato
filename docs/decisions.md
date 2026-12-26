@@ -124,3 +124,18 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 - An order is late when it arrived, or is expected to arrive, after its promised time.
 - Each stage has a normal length: payment 3 minutes, accepting 3, cooking 15, finding a rider 4, delivery 15. Together they are the 40 minutes a customer is promised.
 - **The reason is the stage that went furthest over,** not simply the current one. An order that a slow kitchen handed over late is still the kitchen's delay while the rider carries it.
+
+## Rate limiting
+
+| What | Limit per minute |
+|---|---|
+| All requests of one signed-in user | 600 |
+| Support questions of one user | 30 |
+| Login attempts for one email | 10 |
+| Logins and registrations from one address | 60 |
+
+- **Limits follow the user, not the address,** because a whole office or a load test can share one address. Only password requests are also counted by address, as nobody is signed in yet.
+- **Never limited:** the payment webhook, because a refused payment event could be lost, the eval hook, and the users it creates. Those users carry a mark in their signed token. Only support questions count for them too, because everyone shares one Gemini quota.
+- **A 429 says when to come back** in `Retry-After`.
+- **If Redis is down, nobody is limited.** Serving everyone beats serving no one.
+- **`CLIENT_IP_HEADER` is off by default.** Anyone can send a header, so it is only trusted behind a proxy that sets it. On Railway that is `x-real-ip`.

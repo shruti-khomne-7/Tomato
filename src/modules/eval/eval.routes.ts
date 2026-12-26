@@ -22,7 +22,7 @@ export function evalRoutes(db: Database): FastifyPluginCallbackZod {
         const ids = await createActors(db, request.body);
         const withToken = (role: Role) => (id: string) => ({
           id,
-          token: signToken(app, { id, role }),
+          token: signToken(app, { id, role, isTest: true }),
         });
         return reply.status(201).send({
           riders: ids.riders

@@ -19,6 +19,7 @@ describe('loadConfig', () => {
       jwtSecret: valid.JWT_SECRET,
       paymentWebhookSecret: valid.PAYMENT_WEBHOOK_SECRET,
       evalHooksEnabled: false,
+      clientIpHeader: null,
       dispatchRadiusKm: 5,
       offerSeconds: 30,
       gemini: null,

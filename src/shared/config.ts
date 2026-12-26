@@ -16,6 +16,7 @@ const envSchema = z
       .enum(['true', 'false'], 'must be true or false')
       .default('false')
       .transform((value) => value === 'true'),
+    CLIENT_IP_HEADER: z.string().regex(/^[a-z-]+$/, 'must be a lower-case header name').optional(),
     DISPATCH_RADIUS_KM: z.coerce.number().min(0.1).max(50).default(5),
     OFFER_SECONDS: z.coerce.number().int().min(1).max(600).default(30),
     // Trimmed, because piping a value from a terminal often adds a line break.
@@ -38,6 +39,8 @@ export interface Config {
   jwtSecret: string;
   paymentWebhookSecret: string;
   evalHooksEnabled: boolean;
+  /** The header in which a trusted proxy puts the visitor's address. Null: use the connection. */
+  clientIpHeader: string | null;
   /** How far from a restaurant to look for riders. */
   dispatchRadiusKm: number;
   /** How long a rider has to accept an offer. */
@@ -74,6 +77,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     jwtSecret: values.JWT_SECRET,
     paymentWebhookSecret: values.PAYMENT_WEBHOOK_SECRET,
     evalHooksEnabled: values.EVAL_HOOKS_ENABLED,
+    clientIpHeader: values.CLIENT_IP_HEADER ?? null,
     dispatchRadiusKm: values.DISPATCH_RADIUS_KM,
     offerSeconds: values.OFFER_SECONDS,
     gemini:

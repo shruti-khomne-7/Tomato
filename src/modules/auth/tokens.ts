@@ -8,11 +8,13 @@ export type Role = 'customer' | 'restaurant' | 'rider' | 'admin';
 export interface Caller {
   id: string;
   role: Role;
+  /** Made by the eval hook. Rate limits do not apply, so load tests measure the real system. */
+  isTest?: boolean;
 }
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    payload: { sub: string; role: Role };
+    payload: { sub: string; role: Role; test?: true };
     user: Caller;
   }
 }
@@ -23,12 +25,12 @@ export async function registerTokens(app: FastifyInstance, secret: string): Prom
     sign: { algorithm: 'HS256', expiresIn: '24h' },
     // Pinned, so a token cannot choose a weaker algorithm or "none".
     verify: { algorithms: ['HS256'] },
-    formatUser: ({ sub, role }) => ({ id: sub, role }),
+    formatUser: ({ sub, role, test }) => ({ id: sub, role, isTest: test === true }),
   });
 }
 
-export function signToken(app: FastifyInstance, { id, role }: Caller): string {
-  return app.jwt.sign({ sub: id, role });
+export function signToken(app: FastifyInstance, { id, role, isTest }: Caller): string {
+  return app.jwt.sign({ sub: id, role, ...(isTest === true && { test: true }) });
 }
 
 /**

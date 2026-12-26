@@ -1,6 +1,7 @@
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import type { Database } from '../../shared/db.js';
 import { AppError, errorResponseSchema } from '../../shared/errors.js';
+import { LIMITS, type RateLimiter } from '../../shared/rate-limit.js';
 import { requireRole } from '../auth/tokens.js';
 import type { LocationStore } from '../locations/location-store.js';
 import { NO_ORDERS, templateAnswer } from './answers.js';
@@ -15,6 +16,7 @@ export function supportRoutes(
   db: Database,
   locations: LocationStore,
   assistant: Assistant,
+  limiter: RateLimiter,
 ): FastifyPluginCallbackZod {
   return (app, _options, done) => {
     app.post(
@@ -37,11 +39,13 @@ export function supportRoutes(
             401: errorResponseSchema,
             403: errorResponseSchema.describe('The order belongs to someone else'),
             404: errorResponseSchema.describe('No such order'),
+            429: errorResponseSchema,
           },
         },
       },
       async (request) => {
         const caller = request.user;
+        await limiter.check(LIMITS.support, caller.id);
         const question = request.body.question ?? request.body.message ?? '';
         const orderId = request.body.order_id ?? (await latestOrderId(db, caller));
         if (orderId === null) {

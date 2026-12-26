@@ -9,7 +9,7 @@ import {
 } from 'fastify-type-provider-zod';
 import type { Redis } from 'ioredis';
 import { authRoutes } from './modules/auth/auth.routes.js';
-import { registerTokens } from './modules/auth/tokens.js';
+import { type Caller, registerTokens } from './modules/auth/tokens.js';
 import type { DispatchSignals } from './modules/dispatch/dispatch-queue.js';
 import { dispatchRoutes } from './modules/dispatch/dispatch.routes.js';
 import { evalRoutes } from './modules/eval/eval.routes.js';
@@ -24,6 +24,7 @@ import type { Tracking } from './modules/tracking/tracking.js';
 import { trackingRoutes } from './modules/tracking/tracking.routes.js';
 import type { Config } from './shared/config.js';
 import type { Database } from './shared/db.js';
+import { LIMITS, RateLimiter } from './shared/rate-limit.js';
 import { handleError, pathOf, registerErrorHandling } from './shared/errors.js';
 import { requestId } from './shared/logger.js';
 
@@ -60,7 +61,10 @@ export function createApp(
 }
 
 export interface AppDependencies {
-  config: Pick<Config, 'jwtSecret' | 'paymentWebhookSecret' | 'evalHooksEnabled'>;
+  config: Pick<
+    Config,
+    'jwtSecret' | 'paymentWebhookSecret' | 'evalHooksEnabled' | 'clientIpHeader'
+  >;
   db: Database;
   redis: Redis;
   locations: LocationStore;
@@ -102,13 +106,27 @@ export async function registerRoutes(
   await app.register(swaggerUi, { routePrefix: '/docs' });
 
   await registerTokens(app, config.jwtSecret);
+
+  const limiter = new RateLimiter(redis, app.log);
+  // Behind a proxy every connection comes from the proxy, so it names the visitor in a header.
+  // Anyone could send that header, so it only counts when the config says there is a proxy.
+  const addressOf = (request: FastifyRequest): string => {
+    const named = config.clientIpHeader && request.headers[config.clientIpHeader];
+    return typeof named === 'string' ? named : request.ip;
+  };
+  // After the route's own guard, which has verified the token and set request.user.
+  app.addHook('preHandler', async (request) => {
+    const caller = request.user as Caller | undefined;
+    if (caller && caller.isTest !== true) await limiter.check(LIMITS.user, caller.id);
+  });
+
   await app.register(healthRoutes(db, redis));
-  await app.register(authRoutes(db));
+  await app.register(authRoutes(db, limiter, addressOf));
   await app.register(orderRoutes({ db, locations, dispatch, tracking }));
   await app.register(trackingRoutes(db, tracking));
   await app.register(locationRoutes(db, locations, dispatch));
   await app.register(dispatchRoutes(db, tracking));
-  await app.register(supportRoutes(db, locations, assistant));
+  await app.register(supportRoutes(db, locations, assistant, limiter));
   await app.register(paymentRoutes(db, config.paymentWebhookSecret));
   if (config.evalHooksEnabled) await app.register(evalRoutes(db));
 

@@ -21,6 +21,8 @@ type ErrorDetail = ErrorResponse['error']['details'][number];
 /** An expected failure. Throw it anywhere and the handler below turns it into a response. */
 export class AppError extends Error {
   override readonly name = 'AppError';
+  /** Sent as Retry-After, for a refusal that ends by itself. */
+  readonly retryAfterSeconds?: number;
 
   constructor(
     readonly statusCode: number,
@@ -78,6 +80,9 @@ export function handleError(
     known = new AppError(500, 'INTERNAL_ERROR', 'Something went wrong on our side');
   }
 
+  if (known.retryAfterSeconds !== undefined) {
+    void reply.header('retry-after', known.retryAfterSeconds);
+  }
   const body: ErrorResponse = {
     error: { code: known.code, message: known.message, details: known.details },
   };
