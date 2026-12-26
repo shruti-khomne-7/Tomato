@@ -143,6 +143,31 @@ npx tsx scripts/simulate.ts --contest   # 300 orders in 2 minutes, 100 moving ri
 
 It prints delivered orders, double assignments, capacity breaches, stuck orders and timings, and exits with 1 if anything is wrong. Add `--url` and `--secret` for a deployed server, or `--help` for every option. Riders ride 15 times faster than real ones, so orders arrive sooner than their ETA says.
 
+### Load test
+
+The app was limited to 1 CPU and 512 MB, with Postgres 18 and Redis 8.2 beside it. Every order had a customer watching its stream.
+
+| Run | Delivered | Double assignments, capacity breaches, stuck | READY to offer: median, 99th percentile | Peak app memory |
+|---|---|---|---|---|
+| Contest: 300 orders in 2 minutes, every customer also asks support | 300 | 0, 0, 0 | 8 ms, 18 ms | 142 MB |
+| 200 orders, 10% of offers ignored, app and Redis killed midway | 200 | 0, 0, 0 | 9 ms, 2.1 s | 157 MB |
+| Burst: 300 orders in 5 seconds, for 200 places | 300 | 0, 0, 0 | 231 ms, 18.4 s | 166 MB |
+
+In the contest run the API answered in 2 ms (median) and 17 ms (99th percentile), and all 300 customers saw their order delivered. In the burst, 100 orders had to wait for a rider to finish a delivery. Support questions were answered by the template, without Gemini.
+
+"READY to offer" is read from the database, because the simulator only looks for offers once a second. [scripts/audit-dispatch.sql](scripts/audit-dispatch.sql) checks the stored result a second time, with seven queries that must all find 0.
+
+To repeat it with Docker:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.load.yml up --build -d --wait
+npx tsx scripts/simulate.ts --contest --questions 1
+docker compose exec app cat /sys/fs/cgroup/memory.peak
+docker compose exec -T postgres psql -U tomato -d tomato < scripts/audit-dispatch.sql
+```
+
+In PowerShell, the last line is `Get-Content scripts/audit-dispatch.sql | docker compose exec -T postgres psql -U tomato -d tomato`.
+
 ## Live tracking
 
 `GET /api/orders/:id/track` is a stream of Server-Sent Events for the order's customer, restaurant, assigned rider or an admin.

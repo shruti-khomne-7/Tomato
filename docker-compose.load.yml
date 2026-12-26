@@ -1,0 +1,9 @@
+# Gives the app the limits of Railway's free plan, for the load test in the README.
+services:
+  app:
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      EVAL_HOOKS_ENABLED: 'true'
+      GEMINI_API_KEY: ''
