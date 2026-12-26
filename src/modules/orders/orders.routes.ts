@@ -2,6 +2,7 @@ import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import type { Database } from '../../shared/db.js';
 import { errorResponseSchema } from '../../shared/errors.js';
 import { requireRole } from '../auth/tokens.js';
+import type { DispatchSignals } from '../dispatch/dispatch-queue.js';
 import {
   changeStatusSchema,
   createOrderHeadersSchema,
@@ -14,7 +15,7 @@ import { changeStatus, createOrder, getOrder } from './orders.service.js';
 const security = [{ bearerAuth: [] }];
 const errors = { 400: errorResponseSchema, 401: errorResponseSchema, 403: errorResponseSchema };
 
-export function orderRoutes(db: Database): FastifyPluginCallbackZod {
+export function orderRoutes(db: Database, dispatch: DispatchSignals): FastifyPluginCallbackZod {
   return (app, _options, done) => {
     app.post(
       '/api/orders',
@@ -89,7 +90,13 @@ export function orderRoutes(db: Database): FastifyPluginCallbackZod {
           },
         },
       },
-      (request) => changeStatus(db, request.user, request.params.id, request.body.status),
+      async (request) => {
+        const order = await changeStatus(db, request.user, request.params.id, request.body.status);
+        // Only now, after the commit, so the worker is sure to see the new status.
+        if (order.status === 'READY') dispatch.orderReady(order.id);
+        if (order.status === 'DELIVERED' || order.status === 'CANCELLED') dispatch.riderAvailable();
+        return order;
+      },
     );
     done();
   };

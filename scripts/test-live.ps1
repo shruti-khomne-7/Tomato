@@ -1,15 +1,18 @@
-# Tests orders, payments and rider locations against a running server.
+# Tests orders, payments, rider locations and dispatch against a running server.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1 -BaseUrl http://localhost:3000 -Secret local-dev-webhook-secret
 #
-# Add -WaitForOffline to also check that a silent rider goes offline. It takes 61 seconds longer.
+# Optional, slower checks:
+#   -WaitForTimeout   an ignored offer moves to the next rider (about 30 seconds)
+#   -WaitForOffline   a silent rider goes offline (61 seconds)
 #
 # The server needs EVAL_HOOKS_ENABLED=true. It creates a few test users and orders.
 # The default secret is the public test value from docs/BRIEF.md.
 param(
   [string]$BaseUrl = 'https://tomato-production-ad893690.up.railway.app',
   [string]$Secret = 'whsec_aiopen_r2_test',
+  [switch]$WaitForTimeout,
   [switch]$WaitForOffline
 )
 
@@ -51,9 +54,8 @@ function SetStatus($OrderId, $Status, $Actor) {
 }
 
 function Pay($OrderId, $Amount, $EventId, $SigningSecret = $Secret, $AgeSeconds = 0) {
-  $culture = [Globalization.CultureInfo]::InvariantCulture
   $json = '{"id":"' + $EventId + '","type":"payment.succeeded","data":{"order_id":"' +
-    $OrderId + '","amount":' + ([double]$Amount).ToString($culture) + '}}'
+    $OrderId + '","amount":' + (Text $Amount) + '}}'
   $time = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $AgeSeconds
   $hmac = New-Object System.Security.Cryptography.HMACSHA256
   $hmac.Key = [Text.Encoding]::UTF8.GetBytes($SigningSecret)
@@ -62,8 +64,11 @@ function Pay($OrderId, $Amount, $EventId, $SigningSecret = $Secret, $AgeSeconds 
   return Send 'POST' '/api/payments/webhook' $null $json @{ 'X-Signature' = "t=$time,v1=$hex" }
 }
 
-function Ping($RiderId, $Actor, $Lat = 18.5204) {
-  $json = '{"lat":' + ([double]$Lat).ToString([Globalization.CultureInfo]::InvariantCulture) + ',"lng":73.8567}'
+# Numbers in JSON need a dot, whatever the language of this computer.
+function Text($Number) { return ([double]$Number).ToString([Globalization.CultureInfo]::InvariantCulture) }
+
+function Ping($RiderId, $Actor, $AtLat) {
+  $json = '{"lat":' + (Text $AtLat) + ',"lng":' + (Text $lng) + '}'
   return Send 'POST' "/api/riders/$RiderId/location" $Actor.token $json
 }
 
@@ -80,7 +85,7 @@ function Check($Name, $Expected, $Actual) {
 function NewId { return [guid]::NewGuid().ToString() }
 
 # The newest routes this script needs. Add to this list when a step adds routes.
-$newestRoutes = @('/api/orders/{id}/status', '/api/payments/webhook', '/api/riders/{id}', '/api/riders/{id}/location')
+$newestRoutes = @('/api/riders/{id}/location', '/api/riders/{id}/offers', '/api/riders/{id}/offers/{offerId}/accept')
 
 Write-Host "Testing $BaseUrl"
 
@@ -95,7 +100,10 @@ if ($missing.Count -gt 0) {
 }
 Check 'health is ok' 'ok' (Send 'GET' '/health').Body.status
 
-$near = '{"riders":2,"restaurants":2,"customers":2,"near":{"lat":18.52,"lng":73.85},"rider_capacity":2}'
+# A different place on every run, so riders and orders of earlier runs are never nearby.
+$lat = 10 + (Get-Random -Maximum 15000) / 1000
+$lng = 70 + (Get-Random -Maximum 15000) / 1000
+$near = '{"riders":2,"restaurants":2,"customers":2,"near":{"lat":' + (Text $lat) + ',"lng":' + (Text $lng) + '},"rider_capacity":2}'
 $made = Send 'POST' '/api/eval/actors' $null $near
 Check 'eval actors are created' 201 $made.Status
 if ($made.Status -ne 201) { Write-Host 'Cannot go on without actors.'; exit 1 }
@@ -153,25 +161,92 @@ Check 'and shows as paid' $true $order.paid
 Write-Host "`nRider locations"
 $riderPath = "/api/riders/$($rider.id)"
 Check 'a new rider is offline' $false (Send 'GET' $riderPath $rider.token).Body.online
-Check 'a ping is 200' 200 (Ping $rider.id $rider).Status
+Check 'a ping is 200' 200 (Ping $rider.id $rider $lat).Status
 $seen = (Send 'GET' $riderPath $rider.token).Body
 Check 'the rider is now online' $true $seen.online
-Check 'at the latitude just sent' 18.5204 $seen.position.lat
+Check 'at the latitude just sent' (Text $lat) (Text $seen.position.lat)
 Check 'and has a last-seen time' $true ([bool]$seen.last_seen_at)
-Check 'a second ping moves the rider' 18.53 (Ping $rider.id $rider 18.53).Body.position.lat
-Check 'another rider cannot send a ping for them' 403 (Ping $rider.id $otherRider).Status
+$moved = $lat + 0.001
+Check 'a second ping moves the rider' (Text $moved) (Text (Ping $rider.id $rider $moved).Body.position.lat)
+Check 'another rider cannot send a ping for them' 403 (Ping $rider.id $otherRider $lat).Status
 Check 'another rider cannot see them' 403 (Send 'GET' $riderPath $otherRider.token).Status
-Check 'a customer cannot send a ping' 403 (Ping $rider.id $customer).Status
+Check 'a customer cannot send a ping' 403 (Ping $rider.id $customer $lat).Status
 Check 'a latitude of 91 is 400' 400 (Ping $rider.id $rider 91).Status
+
+Write-Host "`nDispatch"
+$riderOffers = "/api/riders/$($rider.id)/offers"
+# About 100 m and 1 km from the restaurant.
+[void](Ping $rider.id $rider $moved)
+[void](Ping $otherRider.id $otherRider ($lat + 0.009))
+
+function ReadyOrder() {
+  $orderId = (Place (NewId)).Body.id
+  [void](Pay $orderId 209 (NewId))
+  [void](SetStatus $orderId 'ACCEPTED' $restaurant)
+  [void](SetStatus $orderId 'READY' $restaurant)
+  return $orderId
+}
+
+# Polls like a rider's app until the order is offered, or the time is up.
+function WaitForOffer($Actor, $OrderId, $Seconds = 10) {
+  $until = (Get-Date).AddSeconds($Seconds)
+  while ((Get-Date) -lt $until) {
+    $offers = @((Send 'GET' "/api/riders/$($Actor.id)/offers" $Actor.token).Body.offers)
+    $match = $offers | Where-Object { $_ -and $_.order_id -eq $OrderId }
+    if ($match) { return $match }
+    Start-Sleep -Milliseconds 250
+  }
+  return $null
+}
+
+function Accept($Actor, $Offer) {
+  return Send 'POST' "/api/riders/$($Actor.id)/offers/$($Offer.offer_id)/accept" $Actor.token
+}
+
+$ready = ReadyOrder
+$offer = WaitForOffer $rider $ready
+Check 'the nearest rider is offered the order' $ready $offer.order_id
+Check 'the further rider is not' $null (WaitForOffer $otherRider $ready 1)
+Check 'offers are private' 403 (Send 'GET' $riderOffers $otherRider.token).Status
+Check 'another rider cannot accept it' 409 (Accept $otherRider $offer).Status
+$accepted = Accept $rider $offer
+Check 'the rider accepts' 200 $accepted.Status
+Check 'and is assigned' $rider.id $accepted.Body.rider_id
+Check 'accepting again is still 200' 200 (Accept $rider $offer).Status
+Check 'the offer is gone from the list' $null (WaitForOffer $rider $ready 1)
+Check 'delivering before pickup is 409' 409 (SetStatus $ready 'DELIVERED' $rider).Status
+Check 'the rider picks it up' 'PICKED_UP' (SetStatus $ready 'PICKED_UP' $rider).Body.status
+Check 'it can no longer be cancelled' 409 (SetStatus $ready 'CANCELLED' $restaurant).Status
+Check 'the rider delivers it' 'DELIVERED' (SetStatus $ready 'DELIVERED' $rider).Body.status
+Check 'the customer sees it delivered' 'DELIVERED' (Send 'GET' "/api/orders/$ready" $customer.token).Body.status
+
+$dropped = ReadyOrder
+$offer = WaitForOffer $rider $dropped
+[void](SetStatus $dropped 'CANCELLED' $restaurant)
+Check 'accepting a cancelled order is 409' 409 (Accept $rider $offer).Status
+
+if ($WaitForTimeout) {
+  Write-Host '  Ignoring an offer for 30 seconds...'
+  $ignored = ReadyOrder
+  $first = WaitForOffer $rider $ignored
+  Check 'the nearest rider is asked first' $ignored $first.order_id
+  $second = WaitForOffer $otherRider $ignored 40
+  Check 'the next rider is asked after the timeout' $ignored $second.order_id
+  Check 'the late accept is 409' 409 (Accept $rider $first).Status
+  Check 'the next rider can accept' 200 (Accept $otherRider $second).Status
+  [void](SetStatus $ignored 'PICKED_UP' $otherRider)
+  Check 'and delivers it' 'DELIVERED' (SetStatus $ignored 'DELIVERED' $otherRider).Body.status
+}
+
 if ($WaitForOffline) {
+  Write-Host "`nGoing offline"
   Write-Host '  Waiting 61 seconds without a ping...'
   Start-Sleep -Seconds 61
   $silent = (Send 'GET' $riderPath $rider.token).Body
   Check 'the silent rider is offline' $false $silent.online
-  Check 'their last position is kept' 18.53 $silent.position.lat
-  Check 'one ping brings them back' $true (Ping $rider.id $rider).Body.online
+  Check 'their last position is kept' (Text $moved) (Text $silent.position.lat)
+  Check 'one ping brings them back' $true (Ping $rider.id $rider $moved).Body.online
 }
 
 Write-Host "`n$($script:passed) passed, $($script:failed) failed"
-Write-Host 'PICKED_UP and DELIVERED need an assigned rider, which arrives with dispatch in Step 5.'
 if ($script:failed -gt 0) { exit 1 }

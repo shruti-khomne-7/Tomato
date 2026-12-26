@@ -80,3 +80,14 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 - **Exactly 60 seconds of silence is offline.**
 - **The last known position is kept for 24 hours** and is never used for dispatch.
 - **How writes scale:** each ping replaces the last one, so Redis holds one entry per rider however many pings arrive. The app's CPU runs out first, at about 6,000 pings per second on one core, with Redis at about 13% of a core. Pings share no state inside the app, so more instances would raise the limit.
+
+## Dispatch
+
+- **Jobs are only nudges. Postgres decides.** A job says "look at this order", and the transaction works out what is true now. A lost, late or repeated job can do no harm.
+- **Locks are always taken in the order: order, offer, rider,** and a transaction locks one order and at most one rider. Two transactions can therefore never wait for each other.
+- **A pending offer holds one of the rider's places.** Accepted plus pending never exceeds capacity, so accepting an offer in time cannot fail for lack of room.
+- **The expiry is checked after the last lock is held.** An accept may have to wait for the rider's row. If its time runs out meanwhile, that place may already belong to another order.
+- **Who is asked next:** the rider with the fewest earlier offers for this order, then the nearest. This gives "ask everyone once, then start again" with nothing extra to store.
+- **The sweep, every 3 seconds, is the safety net.** It finds waiting orders and expired offers in Postgres, oldest first, so it covers failed queueing, lost timers and restarts.
+- **Accepting does not change the order's status.** It stays `READY`, now with a rider, until that rider sets `PICKED_UP`.
+- **Accepting another rider's offer is 409.** Using another rider's ID in the URL is 403.

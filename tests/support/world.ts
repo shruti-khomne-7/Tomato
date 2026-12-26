@@ -1,10 +1,33 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import type { OpenOffer } from '../../src/modules/dispatch/offers.service.js';
 import { signPayload } from '../../src/modules/payments/signature.js';
 import type { Order, OrderStatus } from '../../src/modules/orders/orders.schema.js';
 import { type RunningServer, startServer } from '../../src/server.js';
+import type { Config } from '../../src/shared/config.js';
 import { createDatabase, type Database } from '../../src/shared/db.js';
-import { TEST_DATABASE_URL } from './env.js';
+import { migrate } from '../../src/shared/migrate.js';
+import { connectRedis } from '../../src/shared/redis.js';
+import { TEST_DATABASE_URL, TEST_REDIS_URL } from './env.js';
 import { type Injected, silentLog, testConfig } from './helpers.js';
+
+export async function resetState(): Promise<void> {
+  const db = createDatabase(TEST_DATABASE_URL, silentLog());
+  await migrate(db);
+  await db.query('TRUNCATE users, webhook_events CASCADE');
+  await db.end();
+  const redis = await connectRedis(TEST_REDIS_URL, silentLog(), { offlineQueue: false });
+  await redis.flushdb();
+  await redis.quit();
+}
+
+const AUDIT = await readFile(new URL('../../scripts/audit-dispatch.sql', import.meta.url), 'utf8');
+
+/** The problems found in the database by scripts/audit-dispatch.sql. Empty when all is well. */
+export async function audit(db: Database): Promise<string[]> {
+  const { rows } = await db.query<{ problem: string; found: number }>(AUDIT);
+  return rows.filter(({ found }) => found > 0).map(({ problem, found }) => `${problem}: ${found}`);
+}
 
 export interface Actor {
   id: string;
@@ -39,8 +62,10 @@ export class World {
     readonly admin: Actor,
   ) {}
 
-  static async start(): Promise<World> {
-    const server = await startServer(config);
+  /** Starts with no riders online and no orders waiting, so dispatch sees only this test's data. */
+  static async start(changes: Partial<Config> = {}): Promise<World> {
+    await resetState();
+    const server = await startServer({ ...config, ...changes });
     const db = createDatabase(TEST_DATABASE_URL, silentLog());
     const response = await server.app.inject({
       method: 'POST',
@@ -75,6 +100,39 @@ export class World {
 
   async newOrder(): Promise<Order> {
     return (await this.place()).json<Order>();
+  }
+
+  ping(rider: Actor, km = 0.1): Promise<Injected> {
+    return this.server.app.inject({
+      method: 'POST',
+      url: `/api/riders/${rider.id}/location`,
+      headers: { authorization: `Bearer ${rider.token}` },
+      payload: { lat: NEAR.lat + km / 111.195, lng: NEAR.lng },
+    });
+  }
+
+  async offers(rider: Actor): Promise<OpenOffer[]> {
+    const response = await this.server.app.inject({
+      url: `/api/riders/${rider.id}/offers`,
+      headers: { authorization: `Bearer ${rider.token}` },
+    });
+    return response.json<{ offers: OpenOffer[] }>().offers;
+  }
+
+  accept(rider: Actor, offerId: string): Promise<Injected> {
+    return this.server.app.inject({
+      method: 'POST',
+      url: `/api/riders/${rider.id}/offers/${offerId}/accept`,
+      headers: { authorization: `Bearer ${rider.token}` },
+    });
+  }
+
+  /** Places, pays, accepts and prepares an order through the API. */
+  async readyOrder(): Promise<Order> {
+    const { id } = await this.newOrder();
+    await this.pay(id);
+    await this.setStatus(id, 'ACCEPTED', this.restaurant);
+    return (await this.setStatus(id, 'READY', this.restaurant)).json<Order>();
   }
 
   read(id: string, as: Actor): Promise<Injected> {

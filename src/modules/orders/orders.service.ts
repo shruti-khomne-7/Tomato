@@ -4,6 +4,7 @@ import { type Database, inTransaction } from '../../shared/db.js';
 import { AppError } from '../../shared/errors.js';
 import { toPaise, toRupees } from '../../shared/money.js';
 import type { Caller } from '../auth/tokens.js';
+import { cancelOpenOffer } from '../dispatch/offers.service.js';
 import { type CreateOrder, type Order, type OrderStatus, totalPaise } from './orders.schema.js';
 import { checkTransition } from './transitions.js';
 
@@ -68,7 +69,8 @@ function recordEvent(
   actorId: string,
 ) {
   return tx.query(
-    'INSERT INTO order_events (order_id, from_status, to_status, actor_id) VALUES ($1, $2, $3, $4)',
+    `INSERT INTO order_events (order_id, from_status, to_status, actor_id, created_at)
+     VALUES ($1, $2, $3, $4, clock_timestamp())`,
     [orderId, from, to, actorId],
   );
 }
@@ -199,6 +201,8 @@ export async function changeStatus(
     const [changed] = updated.rows;
     if (!changed) throw new Error('The locked order disappeared');
     await recordEvent(tx, id, row.status, to, caller.id);
+
+    if (to === 'CANCELLED') await cancelOpenOffer(tx, id);
 
     // These statuses are final, so an order can free its rider's slot only once.
     if (row.rider_id !== null && (to === 'DELIVERED' || to === 'CANCELLED')) {

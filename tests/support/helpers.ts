@@ -1,7 +1,11 @@
 import { expect } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from '../../src/app.js';
+import type { DispatchSignals } from '../../src/modules/dispatch/dispatch-queue.js';
+import { Dispatcher } from '../../src/modules/dispatch/dispatcher.js';
+import type { LocationStore } from '../../src/modules/locations/location-store.js';
 import { type Config, loadConfig } from '../../src/shared/config.js';
+import type { Database } from '../../src/shared/db.js';
 import type { Logger } from '../../src/shared/logger.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './env.js';
 
@@ -22,6 +26,17 @@ export function testConfig(changes: Partial<Config> = {}): Config {
 
 export function silentLog(): Logger {
   return createApp('silent').log;
+}
+
+/** For apps under test that have no worker to signal. */
+export const noDispatch: DispatchSignals = {
+  orderReady: () => undefined,
+  riderAvailable: () => undefined,
+};
+
+/** A dispatcher that sets no timers, for tests that decide themselves when to look again. */
+export function testDispatcher(db: Database, locations: LocationStore, offerSeconds = 30) {
+  return new Dispatcher(db, locations, offerSeconds, () => undefined, silentLog());
 }
 
 /** The part of an app response these tests look at. */

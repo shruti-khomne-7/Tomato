@@ -20,6 +20,7 @@ describe('loadConfig', () => {
       paymentWebhookSecret: valid.PAYMENT_WEBHOOK_SECRET,
       evalHooksEnabled: false,
       dispatchRadiusKm: 5,
+      offerSeconds: 30,
       admin: null,
     });
   });
@@ -50,6 +51,7 @@ describe('loadConfig', () => {
     ['PAYMENT_WEBHOOK_SECRET', 'short'],
     ['EVAL_HOOKS_ENABLED', 'yes'],
     ['DISPATCH_RADIUS_KM', '0'],
+    ['OFFER_SECONDS', '0'],
   ])('rejects %s=%s', (name, value) => {
     const load = () => loadConfig({ ...valid, [name]: value });
     expect(load).toThrow(ConfigError);

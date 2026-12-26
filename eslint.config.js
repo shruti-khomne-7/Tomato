@@ -13,4 +13,5 @@ export default defineConfig(
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
     },
   },
+  { files: ['scripts/**'], rules: { 'no-console': 'off' } },
 );

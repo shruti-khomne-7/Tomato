@@ -4,7 +4,7 @@ Order dispatch and live rider tracking for a food delivery service. **Live:** ht
 
 The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the design choices are in [docs/decisions.md](docs/decisions.md).
 
-Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles, orders and payments, and rider locations. Dispatch and tracking come next.
+Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles, orders and payments, rider locations and dispatch. Live tracking comes next.
 
 ## Run it
 
@@ -119,6 +119,38 @@ A rider is offline after 60 seconds without a ping, and online again with the ne
 
 With the app limited to 1 CPU and 512 MB, 100 riders pinging every 5 seconds used about 4% of the CPU. The most it handled was about 6,000 pings per second.
 
+## Dispatch
+
+When an order becomes `READY`, the nearest online rider within 5 km who has room is offered it.
+
+| Endpoint | Who | What it does |
+|---|---|---|
+| `GET /api/riders/:id/offers` | That rider | Lists offers that can still be accepted |
+| `POST /api/riders/:id/offers/:offerId/accept` | That rider | Takes the order |
+
+- An offer lasts 30 seconds, then the order goes to the next rider. After everyone has been asked, it starts again.
+- With nobody free, the order waits. It is offered as soon as a delivery frees a place or a rider comes online.
+- A late accept, a taken order or a full rider is a 409. Repeating a successful accept is a 200.
+
+### Load test
+
+`scripts/load-test.ts` plays 100 riders and 300 orders through the real API, and `scripts/audit-dispatch.sql` then checks the stored result.
+
+```sh
+npx tsx scripts/load-test.ts
+psql "$DATABASE_URL" -f scripts/audit-dispatch.sql
+```
+
+Measured with the app limited to 1 CPU and 512 MB, on Postgres 18 and Redis 8.2:
+
+| Run | Delivered | Violations | READY to offer: median, 99th percentile | Peak app memory |
+|---|---|---|---|---|
+| 300 orders in 2 minutes | 300 | 0 | 5 ms, 11 ms | 149 MB |
+| The same, 10% of offers ignored, app and Redis killed midway | 300 | 0 | 5 ms, 1.0 s | 151 MB |
+| 300 orders in 5 seconds, for 200 places | 300 | 0 | 43 ms, 16.8 s | 148 MB |
+
+In the last run, 100 orders had to wait for a rider to finish a delivery.
+
 ## Test the live server
 
 From Windows PowerShell:
@@ -127,7 +159,7 @@ From Windows PowerShell:
 powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
 ```
 
-Add `-WaitForOffline` to also watch a silent rider go offline, which takes a minute longer.
+Two slower checks are optional: `-WaitForTimeout` ignores an offer until it moves to the next rider, and `-WaitForOffline` watches a silent rider go offline.
 
 It stops with "deploy not finished" if the server does not have the newest routes yet.
 

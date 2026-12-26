@@ -2,6 +2,7 @@ import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import type { Database } from '../../shared/db.js';
 import { AppError, errorResponseSchema } from '../../shared/errors.js';
 import { requireOwnId, requireRole } from '../auth/tokens.js';
+import type { DispatchSignals } from '../dispatch/dispatch-queue.js';
 import type { LocationStore, RiderPresence } from './location-store.js';
 import {
   pingRequestSchema,
@@ -22,7 +23,11 @@ function toRiderStatus(id: string, { online, lastPing }: RiderPresence): RiderSt
   };
 }
 
-export function locationRoutes(db: Database, locations: LocationStore): FastifyPluginCallbackZod {
+export function locationRoutes(
+  db: Database,
+  locations: LocationStore,
+  dispatch: DispatchSignals,
+): FastifyPluginCallbackZod {
   return (app, _options, done) => {
     app.post(
       '/api/riders/:id/location',
@@ -41,8 +46,9 @@ export function locationRoutes(db: Database, locations: LocationStore): FastifyP
       async (request) => {
         // The ID comes from the token, so its spelling is always the same.
         const riderId = request.user.id;
-        const lastPing = await locations.record(riderId, request.body);
-        return toRiderStatus(riderId, { online: true, lastPing });
+        const { ping, cameOnline } = await locations.record(riderId, request.body);
+        if (cameOnline) dispatch.riderAvailable();
+        return toRiderStatus(riderId, { online: true, lastPing: ping });
       },
     );
 

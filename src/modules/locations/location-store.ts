@@ -25,6 +25,9 @@ const pingSchema = z.object({
 });
 export type LocationPing = z.infer<typeof pingSchema>;
 
+/** Far more riders than one city has. The search can return every rider in the radius. */
+const EVERYONE = 100_000;
+
 export interface RiderPresence {
   online: boolean;
   lastPing: LocationPing | null;
@@ -70,7 +73,10 @@ export class LocationStore {
   ) {}
 
   /** One round trip. MULTI makes the four writes appear together, or not at all. */
-  async record(riderId: string, { lat, lng }: Location): Promise<LocationPing> {
+  async record(
+    riderId: string,
+    { lat, lng }: Location,
+  ): Promise<{ ping: LocationPing; cameOnline: boolean }> {
     const ping: LocationPing = { rider_id: riderId, lat, lng, at: this.now() };
     const message = JSON.stringify(ping);
 
@@ -84,7 +90,8 @@ export class LocationStore {
 
     const failure = results?.find(([error]) => error !== null)?.[0];
     if (!results || failure) throw failure ?? new Error('Redis did not save the ping');
-    return ping;
+    // ZADD answers 1 when the rider was not in the index, so was offline until now.
+    return { ping, cameOnline: results[1]?.[1] === 1 };
   }
 
   async presence(riderId: string): Promise<RiderPresence> {
@@ -95,7 +102,7 @@ export class LocationStore {
   }
 
   /** Online riders within the radius, closest first. */
-  async findNearest({ lat, lng }: Location, limit: number): Promise<NearbyRider[]> {
+  async findNearest({ lat, lng }: Location, limit = EVERYONE): Promise<NearbyRider[]> {
     const found = (await this.redis.eval(
       FIND_NEAREST,
       2,

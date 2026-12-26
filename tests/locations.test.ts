@@ -16,7 +16,7 @@ import { migrate } from '../src/shared/migrate.js';
 import { connectRedis } from '../src/shared/redis.js';
 import { startWorker } from '../src/worker/worker.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './support/env.js';
-import { expectError, silentLog, testConfig } from './support/helpers.js';
+import { expectError, silentLog, testConfig, testDispatcher } from './support/helpers.js';
 
 const RESTAURANT = { lat: 18.52, lng: 73.85 };
 /** A point this far north of the restaurant. One degree of latitude is 111.19 km. */
@@ -44,6 +44,7 @@ beforeEach(async () => {
   clock = Date.parse('2026-12-26T09:00:00Z');
 });
 afterAll(async () => {
+  await redis.flushdb();
   await redis.quit();
   await db.end();
 });
@@ -77,7 +78,7 @@ describe('going offline', () => {
   });
 
   it('keeps the last known position after the rider leaves the search', async () => {
-    const ping = await store.record('imran', northBy(1));
+    const { ping } = await store.record('imran', northBy(1));
     seconds(3600);
     await store.removeSilentRiders();
     expect(await store.presence('imran')).toEqual({ online: false, lastPing: ping });
@@ -153,9 +154,9 @@ describe('writing a ping', () => {
     });
     await subscriber.subscribe(riderChannel('imran'));
 
-    const first = await store.record('imran', northBy(1));
+    const { ping: first } = await store.record('imran', northBy(1));
     seconds(5);
-    const second = await store.record('imran', northBy(2));
+    const { ping: second } = await store.record('imran', northBy(2));
     await store.record('someone-else', northBy(3));
     await vi.waitFor(() => {
       expect(received).toHaveLength(2);
@@ -193,6 +194,7 @@ describe('clean-up', () => {
       db,
       redis,
       locations: store,
+      dispatcher: testDispatcher(db, store),
       log,
     });
     await vi.waitFor(async () => {
@@ -203,12 +205,13 @@ describe('clean-up', () => {
 });
 
 describe('rider endpoints', () => {
+  const signals = { orderReady: vi.fn(), riderAvailable: vi.fn() };
   let app: FastifyInstance;
   let rider: string;
   let otherRider: string;
   beforeAll(async () => {
     app = createApp('silent');
-    await registerRoutes(app, { config: testConfig(), db, redis, locations: store });
+    await registerRoutes(app, { config: testConfig(), db, redis, locations: store, dispatch: signals });
     const ids = await createActors(db, {
       riders: 2,
       restaurants: 0,
@@ -257,6 +260,19 @@ describe('rider endpoints', () => {
     });
   });
 
+  it('tell dispatch when a rider comes online, and not on every ping', async () => {
+    signals.riderAvailable.mockClear();
+    await ping(rider, RESTAURANT);
+    expect(signals.riderAvailable).toHaveBeenCalledTimes(1);
+    await ping(rider, RESTAURANT);
+    expect(signals.riderAvailable).toHaveBeenCalledTimes(1);
+
+    seconds(61);
+    await store.removeSilentRiders();
+    await ping(rider, RESTAURANT);
+    expect(signals.riderAvailable).toHaveBeenCalledTimes(2);
+  });
+
   it('accept the ID in capitals without creating a second rider', async () => {
     const response = await ping(rider.toUpperCase(), RESTAURANT, headers(rider));
     expect(response.json()).toMatchObject({ id: rider });
@@ -299,6 +315,7 @@ describe('rider endpoints', () => {
       db: noDatabase,
       redis,
       locations: store,
+      dispatch: signals,
     });
     const response = await appWithoutDatabase.inject({
       method: 'POST',

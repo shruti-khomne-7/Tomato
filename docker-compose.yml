@@ -17,6 +17,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-local-dev-webhook-secret}
       DISPATCH_RADIUS_KM: ${DISPATCH_RADIUS_KM:-5}
+      OFFER_SECONDS: ${OFFER_SECONDS:-30}
       EVAL_HOOKS_ENABLED: ${EVAL_HOOKS_ENABLED:-false}
     depends_on:
       postgres:
