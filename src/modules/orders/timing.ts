@@ -1,6 +1,6 @@
 /**
  * How long each stage of an order normally takes, in minutes. The ETA adds up what is left of
- * these, and the delay rules (Step 7) compare them with what really happened. Together they fill
+ * these, and the delay rules compare them with what really happened. Together they fill
  * the 40 minutes a customer is promised.
  */
 export const STAGE_MINUTES = {

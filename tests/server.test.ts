@@ -43,6 +43,19 @@ describe('running server', () => {
     expect(Object.keys(document.paths['/health']?.get?.responses ?? {})).toEqual(['200', '503']);
   });
 
+  it('documents the rate limit on every route that needs a token', async () => {
+    const { paths } = (await server.app.inject('/docs/json')).json<{
+      paths: Record<string, Record<string, { security?: unknown; responses: object }>>;
+    }>();
+    const guarded = Object.entries(paths).flatMap(([path, methods]) =>
+      Object.values(methods)
+        .filter(({ security }) => security)
+        .map(({ responses }) => ({ path, limited: '429' in responses })),
+    );
+    expect(guarded.length).toBeGreaterThan(5);
+    expect(guarded.filter(({ limited }) => !limited)).toEqual([]);
+  });
+
   it('shows examples for placing, moving and paying for an order', async () => {
     interface Media {
       content: { 'application/json': { example?: unknown; examples?: object } };

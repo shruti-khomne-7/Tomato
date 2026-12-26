@@ -67,6 +67,7 @@ export function trackingRoutes(db: Database, tracking: Tracking): FastifyPluginC
           response: {
             200: { description: 'A stream of updates', content: { 'text/event-stream': { schema: z.string() } } },
             204: z.null().describe('Reconnected after the order was finished'),
+            400: errorResponseSchema,
             401: errorResponseSchema,
             403: errorResponseSchema,
             404: errorResponseSchema,

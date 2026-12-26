@@ -25,7 +25,7 @@ If Redis restarts:
 - Positions return with the next pings, about 5 seconds later. Until then no new offers go out, and orders stay `READY` in Postgres.
 - Old positions reloaded from disk are ignored once their last ping is over 60 seconds old.
 - Orders, offers, payments and rider load are untouched, because they are in Postgres.
-- Queued jobs reload from Redis's append-only file. If that is lost too, the worker puts its schedule back when it reconnects, and the dispatch sweep (Step 5) finds waiting orders and expired offers in Postgres.
+- Queued jobs reload from Redis's append-only file. If that is lost too, the worker puts its schedule back when it reconnects, and the dispatch sweep finds waiting orders and expired offers in Postgres.
 
 ## Payment and cancellation
 
@@ -152,3 +152,8 @@ index that prevent double assignment are the same code for every offer.
 - **A 429 says when to come back** in `Retry-After`.
 - **If Redis is down, nobody is limited.** Serving everyone beats serving no one.
 - **`CLIENT_IP_HEADER` is off by default.** Anyone can send a header, so it is only trusted behind a proxy that sets it. On Railway that is `x-real-ip`.
+
+## Requests
+
+- **A request without a body may still name a content type.** Many clients label an empty body as JSON, for example when accepting an offer. Refusing that would cost a rider an order over nothing.
+- **Unknown order fields have no effect,** so `quantity` has to be spelled that way. The answer always shows the items and the total that count.

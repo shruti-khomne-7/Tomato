@@ -25,7 +25,12 @@ import { trackingRoutes } from './modules/tracking/tracking.routes.js';
 import type { Config } from './shared/config.js';
 import type { Database } from './shared/db.js';
 import { LIMITS, RateLimiter } from './shared/rate-limit.js';
-import { handleError, pathOf, registerErrorHandling } from './shared/errors.js';
+import {
+  errorResponseSchema,
+  handleError,
+  pathOf,
+  registerErrorHandling,
+} from './shared/errors.js';
 import { requestId } from './shared/logger.js';
 
 export function createApp(
@@ -55,6 +60,11 @@ export function createApp(
 
   app.addHook('onRequest', (request, reply, done) => {
     reply.header('x-request-id', request.id).header('x-content-type-options', 'nosniff');
+    // Many clients name a content type even when they send nothing, as when accepting an offer.
+    const { 'content-length': length, 'transfer-encoding': chunked } = request.headers;
+    if (chunked === undefined && (length === undefined || length === '0')) {
+      delete request.headers['content-type'];
+    }
     done();
   });
   return app;
@@ -104,6 +114,16 @@ export async function registerRoutes(
     transform: jsonSchemaTransform,
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
+
+  // Everyone who signs in can reach their limit, so every such route documents it.
+  app.addHook('onRoute', ({ schema }) => {
+    if (schema?.security) {
+      schema.response = {
+        ...(schema.response as object),
+        429: errorResponseSchema.describe('Too many requests. Retry-After says when to try again'),
+      };
+    }
+  });
 
   await registerTokens(app, config.jwtSecret);
 

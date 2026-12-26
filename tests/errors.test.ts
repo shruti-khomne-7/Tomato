@@ -15,6 +15,7 @@ describe('error format', () => {
     app
       .withTypeProvider<ZodTypeProvider>()
       .post('/orders', { schema: { body: z.object({ items: z.array(z.object({ qty: z.int() })) }) } }, () => 'ok');
+    app.post('/no-body', () => 'ok');
     app.get('/conflict', () => {
       throw new AppError(409, 'ILLEGAL_TRANSITION', 'The order is already delivered');
     });
@@ -45,6 +46,27 @@ describe('error format', () => {
       payload: '{"items":',
     });
     expectError(response, 400, 'BAD_REQUEST');
+  });
+
+  it.each(['application/json', 'application/x-www-form-urlencoded'])(
+    'accepts an empty body that is labelled %s',
+    async (type) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/no-body',
+        headers: { 'content-type': type, 'content-length': '0' },
+      });
+      expect(response.statusCode).toBe(200);
+    },
+  );
+
+  it('still demands a body where one is needed', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: { 'content-type': 'application/json' },
+    });
+    expectError(response, 400, 'VALIDATION_ERROR');
   });
 
   it('covers an unsupported content type', async () => {

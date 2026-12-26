@@ -14,7 +14,7 @@ const LAST_SEEN = 'riders:last-seen';
 /** One small record per rider, which outlives going offline. */
 const lastKnownKey = (riderId: string) => `rider:${riderId}:last-known`;
 
-/** Live tracking (Step 6) subscribes to this. Each message is a LocationPing as JSON. */
+/** Live tracking subscribes to this. Each message is a LocationPing as JSON. */
 export const riderChannel = (riderId: string) => `rider:${riderId}:location`;
 
 const pingSchema = z.object({

@@ -1,5 +1,7 @@
 # Tomato Live
 
+[![CI](https://github.com/shruti-khomne-7/Tomato/actions/workflows/ci.yml/badge.svg)](https://github.com/shruti-khomne-7/Tomato/actions/workflows/ci.yml)
+
 Order dispatch and live rider tracking for a food delivery service. **Live:** https://tomato-production-ad893690.up.railway.app ([API docs](https://tomato-production-ad893690.up.railway.app/docs), [health](https://tomato-production-ad893690.up.railway.app/health))
 
 When food is ready, the nearest free rider is offered the order within milliseconds. No order goes to two riders, no rider gets more than they can carry, and the customer watches the rider come closer with a live ETA.
@@ -95,6 +97,8 @@ npm run typecheck
 npm test
 npm run check      # all of the above, then the build
 ```
+
+GitHub Actions runs the same checks on every push, and also builds and starts the Docker image.
 
 ## Configuration
 

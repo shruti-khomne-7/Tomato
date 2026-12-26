@@ -1,4 +1,5 @@
-# Tests orders, payments, rider locations, dispatch, live tracking and support against a running server.
+# Tests orders, payments, rider locations, dispatch, live tracking, batching,
+# rate limits and support against a running server.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1 -BaseUrl http://localhost:3000 -Secret local-dev-webhook-secret
@@ -30,7 +31,7 @@ function Send($Method, $Path, $Token, $Json, $Headers = @{}) {
   foreach ($name in $Headers.Keys) {
     [void]$request.Headers.TryAddWithoutValidation($name, $Headers[$name])
   }
-  if ($Json) {
+  if ($null -ne $Json) {
     $request.Content = New-Object System.Net.Http.StringContent ($Json, [Text.Encoding]::UTF8, 'application/json')
   }
   $response = $client.SendAsync($request).GetAwaiter().GetResult()
@@ -118,6 +119,7 @@ $docs = Send 'GET' '/docs/json'
 $routes = @()
 if ($docs.Status -eq 200 -and $docs.Body) { $routes = @($docs.Body.paths.PSObject.Properties.Name) }
 $missing = @($newestRoutes | Where-Object { $routes -notcontains $_ })
+if ($missing.Count -eq 0 -and -not $docs.Body.paths.'/api/orders'.post.responses.'429') { $missing = @('the rate limits') }
 if ($missing.Count -gt 0) {
   Write-Host "deploy not finished: /docs/json (HTTP $($docs.Status)) is missing $($missing -join ', ')" -ForegroundColor Yellow
   Write-Host 'Wait until "railway service list" shows no build running, then run this again.'
@@ -224,8 +226,9 @@ function WaitForOffer($Actor, $OrderId, $Seconds = 10) {
   return $null
 }
 
+# Many clients label even an empty body as JSON, so this does too.
 function Accept($Actor, $Offer) {
-  return Send 'POST' "/api/riders/$($Actor.id)/offers/$($Offer.offer_id)/accept" $Actor.token
+  return Send 'POST' "/api/riders/$($Actor.id)/offers/$($Offer.offer_id)/accept" $Actor.token ''
 }
 
 $ready = ReadyOrder
@@ -278,6 +281,35 @@ Check 'the last update says delivered' 'DELIVERED' $last.status
 Check 'and hides the rider' $null $last.rider_location
 [void](NextUpdate $stream 'nothing' 5)
 Check 'then the stream closes' $true $stream.Ended
+
+Write-Host "`nBatching"
+# The nearest rider has an order from another restaurant, and a further one is collecting here.
+[void](Ping $rider.id $rider $moved)
+$restaurant, $otherRestaurant = $otherRestaurant, $restaurant
+$elsewhere = ReadyOrder
+$restaurant, $otherRestaurant = $otherRestaurant, $restaurant
+[void](Accept $rider (WaitForOffer $rider $elsewhere))
+[void](Ping $rider.id $rider ($lat + 0.03))
+[void](Ping $otherRider.id $otherRider ($lat + 0.009))
+$here = ReadyOrder
+[void](Accept $otherRider (WaitForOffer $otherRider $here))
+[void](Ping $rider.id $rider $moved)
+$second = ReadyOrder
+$offer = WaitForOffer $otherRider $second
+Check 'a second order goes to the rider collecting here' $second $offer.order_id
+Check 'who may take both' 200 (Accept $otherRider $offer).Status
+foreach ($orderId in $here, $second) {
+  [void](SetStatus $orderId 'PICKED_UP' $otherRider)
+  Check 'and delivers it' 'DELIVERED' (SetStatus $orderId 'DELIVERED' $otherRider).Body.status
+}
+[void](SetStatus $elsewhere 'PICKED_UP' $rider)
+[void](SetStatus $elsewhere 'DELIVERED' $rider)
+
+Write-Host "`nRate limits"
+$guess = '{"email":"nobody-' + (NewId) + '@example.com","password":"wrong-password"}'
+$codes = 1..11 | ForEach-Object { (Send 'POST' '/api/auth/login' $null $guess).Status }
+Check 'ten wrong logins are 401' 10 @($codes | Where-Object { $_ -eq 401 }).Count
+Check 'the eleventh is 429' 429 $codes[10]
 
 Write-Host "`nSupport"
 function Ask($Actor, $Json) { return Send 'POST' '/api/support/ask' $Actor.token $Json }
