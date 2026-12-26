@@ -63,10 +63,32 @@ describe('placing an order', () => {
   });
 
   it.each([
+    ['qty alone', { qty: 3 }],
+    ['quantity alone', { quantity: 3 }],
+    ['both, when they agree', { qty: 3, quantity: 3 }],
+  ])('counts %s', async (_case, count) => {
+    const response = await world.place({ items: [{ name: 'Idli', price: 40, ...count }] });
+    expect(response.statusCode).toBe(201);
+    expect(response.json<Order>().total).toBe(120);
+    expect(response.json<Order>().items).toEqual([{ name: 'Idli', quantity: 3, price: 40 }]);
+  });
+
+  it('refuses qty and quantity that differ, and says which field is wrong', async () => {
+    const response = await world.place({
+      items: [{ name: 'Idli', price: 40, quantity: 2, qty: 3 }],
+    });
+    expectError(response, 400, 'VALIDATION_ERROR');
+    expect(response.body).toContain('must be the same as quantity');
+    expect(response.body).toContain('qty');
+  });
+
+  it.each([
     ['no restaurant', { restaurant_id: undefined }],
     ['a restaurant ID that is not a UUID', { restaurant_id: 'r1' }],
     ['no items', { items: [] }],
     ['a quantity of 0', { items: [{ name: 'A', quantity: 0, price: 1 }] }],
+    ['a qty of 0', { items: [{ name: 'A', qty: 0, price: 1 }] }],
+    ['a qty in words', { items: [{ name: 'A', qty: 'two', price: 1 }] }],
     ['half a dosa', { items: [{ name: 'A', quantity: 0.5, price: 1 }] }],
     ['a negative price', { items: [{ name: 'A', quantity: 1, price: -1 }] }],
     ['a third decimal', { items: [{ name: 'A', quantity: 1, price: 1.005 }] }],
@@ -130,6 +152,15 @@ describe('Idempotency-Key', () => {
     await world.place({ items: [{ name: 'A', quantity: 1, price: 5 }] }, { key });
     const repeat = await world.place({ items: [{ price: 5, quantity: 1, name: 'A' }] }, { key });
     expect(repeat.statusCode).toBe(200);
+  });
+
+  it('treats qty and quantity as the same order', async () => {
+    const key = randomUUID();
+    await world.place({ items: [{ name: 'A', price: 5, qty: 2 }] }, { key });
+    const repeat = await world.place({ items: [{ name: 'A', price: 5, quantity: 2 }] }, { key });
+    expect(repeat.statusCode).toBe(200);
+    const other = await world.place({ items: [{ name: 'A', price: 5, qty: 3 }] }, { key });
+    expectError(other, 409, 'IDEMPOTENCY_KEY_REUSED');
   });
 
   it('treats a missing quantity and a quantity of 1 as the same order', async () => {

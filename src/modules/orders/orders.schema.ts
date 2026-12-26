@@ -14,14 +14,36 @@ export type OrderStatus = z.infer<typeof orderStatusSchema>;
 
 const MAX_TOTAL_PAISE = toPaise(1_000_000);
 
+const quantitySchema = z.int().min(1).max(100);
+
 const itemSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  quantity: z.int().min(1).max(100).default(1),
+  quantity: quantitySchema,
   price: rupeesSchema.describe('Price of one, in rupees'),
 });
 
-export function totalPaise(items: z.infer<typeof itemSchema>[]): number {
-  return items.reduce((sum, item) => sum + toPaise(item.price) * item.quantity, 0);
+/** An item as customers send it. */
+const sentItemSchema = itemSchema
+  .extend({
+    quantity: quantitySchema.optional().describe('Defaults to 1'),
+    qty: quantitySchema.optional().describe('Another name for quantity'),
+  })
+  .loose()
+  .refine(({ quantity, qty }) => quantity === undefined || qty === undefined || quantity === qty, {
+    path: ['qty'],
+    error: 'must be the same as quantity when both are sent',
+  });
+type SentItem = z.infer<typeof sentItemSchema>;
+
+const quantityOf = ({ quantity, qty }: SentItem): number => quantity ?? qty ?? 1;
+
+/** From here on there is only `quantity`, so both spellings are the same order. */
+export function withQuantity({ qty, ...item }: SentItem) {
+  return { ...item, quantity: quantityOf({ ...item, qty }) };
+}
+
+export function totalPaise(items: SentItem[]): number {
+  return items.reduce((sum, item) => sum + toPaise(item.price) * quantityOf(item), 0);
 }
 
 const EXAMPLE_ID = '7817a3d6-2dd8-4030-982e-6277e805d7fc';
@@ -36,7 +58,7 @@ export const createOrderSchema = z
   .looseObject({
     restaurant_id: z.uuid(),
     items: z
-      .array(itemSchema.loose())
+      .array(sentItemSchema)
       .min(1)
       .max(100)
       .refine((items) => totalPaise(items) > 0, 'must cost more than 0 in total')

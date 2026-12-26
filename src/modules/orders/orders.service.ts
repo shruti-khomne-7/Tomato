@@ -7,7 +7,7 @@ import type { Caller } from '../auth/tokens.js';
 import { cancelOpenOffer } from '../dispatch/offers.service.js';
 import type { Location } from '../../shared/location.js';
 import { firstEstimateMinutes } from '../tracking/eta.js';
-import { type CreateOrder, type Order, type OrderStatus, totalPaise } from './orders.schema.js';
+import { type CreateOrder, type Order, type OrderStatus, totalPaise, withQuantity } from './orders.schema.js';
 import { MINIMUM_PROMISE_MINUTES, PROMISE_MARGIN_MINUTES } from './timing.js';
 import { checkTransition } from './transitions.js';
 
@@ -90,8 +90,9 @@ export async function createOrder(
   db: Database,
   customerId: string,
   idempotencyKey: string,
-  input: CreateOrder,
+  sent: CreateOrder,
 ): Promise<{ order: Order; created: boolean }> {
+  const input = { ...sent, items: sent.items.map(withQuantity) };
   const requestHash = hashRequest(input);
   const items = input.items.map(({ name, quantity, price }) => ({
     name,

@@ -167,4 +167,4 @@ index that prevent double assignment are the same code for every offer.
 ## Requests
 
 - **A request without a body may still name a content type.** Many clients label an empty body as JSON, for example when accepting an offer. Refusing that would cost a rider an order over nothing.
-- **Unknown order fields have no effect,** so `quantity` has to be spelled that way. The answer always shows the items and the total that count.
+- **`qty` means `quantity`.** The brief does not name the field, and ignoring `qty: 2` would quietly charge for one. If both are sent and differ, the order is refused, because either guess could be wrong. Other unknown fields have no effect.

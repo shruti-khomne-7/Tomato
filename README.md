@@ -142,7 +142,7 @@ With `EVAL_HOOKS_ENABLED=true`, `POST /api/eval/actors` creates test users and r
 }
 ```
 
-Prices are in rupees. The server works out `total`. `quantity` defaults to 1, and unknown fields have no effect. `delivery` is optional and defaults to the restaurant's location.
+Prices are in rupees. The server works out `total`. `quantity` defaults to 1 and may also be called `qty`; if both are sent and differ, the answer is 400. Unknown fields have no effect. `delivery` is optional and defaults to the restaurant's location.
 
 Sending the same request again with the same key returns the original order with 200 instead of 201. A different request with that key is a 409.
 
@@ -317,6 +317,29 @@ On Gemini's free tier, Google may use the text it receives to improve its produc
 | Demo orders from one address | 6, and 5 at a time for everyone |
 
 Above a limit the answer is 429, with a `Retry-After` header. The payment webhook, the eval hook and the users it creates are never limited, apart from their support questions.
+
+To see a real 429, log in wrongly 11 times within a minute. In PowerShell:
+
+```powershell
+$url = 'https://tomato-production-ad893690.up.railway.app'
+$login = @{ email = 'nobody@example.com'; password = 'wrong-password' } | ConvertTo-Json
+1..11 | ForEach-Object {
+  try { Invoke-RestMethod "$url/api/auth/login" -Method Post -ContentType 'application/json' -Body $login }
+  catch { [int]$_.Exception.Response.StatusCode }
+}
+```
+
+Or in a Unix shell, with the `Retry-After` header:
+
+```sh
+url=https://tomato-production-ad893690.up.railway.app
+for i in $(seq 11); do
+  curl -si "$url/api/auth/login" -H 'content-type: application/json' \
+    -d '{"email":"nobody@example.com","password":"wrong-password"}' | grep -iE '^HTTP|^retry-after'
+done
+```
+
+The first ten answers are 401 and the eleventh is 429. Only that email has to wait, for at most a minute.
 
 ## Test the live server
 
