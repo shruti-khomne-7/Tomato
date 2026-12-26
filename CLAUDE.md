@@ -114,8 +114,8 @@ Railway free or trial plan. I will not pay for anything: never suggest a paid se
 - [x] 3 Orders and payments
 - [x] 4 Rider locations
 - [x] 5 Dispatch and race tests
-- [ ] 6 Live tracking and ETA
-- [ ] 7 AI support and delay reasons
+- [x] 6 Live tracking and ETA
+- [x] 7 AI support and delay reasons
 - [ ] 8 Simulator, load test, rate limiting, README
 
 Tick a step only after I confirm it.
