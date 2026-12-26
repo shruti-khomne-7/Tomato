@@ -112,8 +112,8 @@ Railway free or trial plan. I will not pay for anything: never suggest a paid se
 - [x] 1 Setup: skeleton, schema, Docker, `/docs`, base frontend layout, first deploy
 - [x] 2 Auth: JWT roles, error format, eval actors
 - [x] 3 Orders and payments
-- [ ] 4 Rider locations
-- [ ] 5 Dispatch and race tests
+- [x] 4 Rider locations
+- [x] 5 Dispatch and race tests
 - [ ] 6 Live tracking and ETA
 - [ ] 7 AI support and delay reasons
 - [ ] 8 Simulator, load test, rate limiting, README
