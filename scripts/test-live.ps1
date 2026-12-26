@@ -30,7 +30,9 @@ function Send($Method, $Path, $Token, $Json, $Headers = @{}) {
   $response = $client.SendAsync($request).GetAwaiter().GetResult()
   $text = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
   $body = $null
-  if ($text) { $body = $text | ConvertFrom-Json }
+  # A host that is still starting may answer with a web page instead of JSON.
+  $isJson = $response.Content.Headers.ContentType -and $response.Content.Headers.ContentType.MediaType -eq 'application/json'
+  if ($text -and $isJson) { $body = $text | ConvertFrom-Json }
   return [pscustomobject]@{ Status = [int]$response.StatusCode; Body = $body }
 }
 
@@ -69,7 +71,20 @@ function Check($Name, $Expected, $Actual) {
 
 function NewId { return [guid]::NewGuid().ToString() }
 
+# The newest routes this script needs. Add to this list when a step adds routes.
+$newestRoutes = @('/api/orders', '/api/orders/{id}', '/api/orders/{id}/status', '/api/payments/webhook')
+
 Write-Host "Testing $BaseUrl"
+
+$docs = Send 'GET' '/docs/json'
+$routes = @()
+if ($docs.Status -eq 200 -and $docs.Body) { $routes = @($docs.Body.paths.PSObject.Properties.Name) }
+$missing = @($newestRoutes | Where-Object { $routes -notcontains $_ })
+if ($missing.Count -gt 0) {
+  Write-Host "deploy not finished: /docs/json (HTTP $($docs.Status)) is missing $($missing -join ', ')" -ForegroundColor Yellow
+  Write-Host 'Wait until "railway service list" shows no build running, then run this again.'
+  exit 1
+}
 Check 'health is ok' 'ok' (Send 'GET' '/health').Body.status
 
 $near = '{"riders":1,"restaurants":2,"customers":2,"near":{"lat":18.52,"lng":73.85},"rider_capacity":2}'

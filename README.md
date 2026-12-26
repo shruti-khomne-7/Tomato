@@ -116,6 +116,8 @@ From Windows PowerShell:
 powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
 ```
 
+It stops with "deploy not finished" if the server does not have the newest routes yet.
+
 ## How it fits together
 
 One process runs the HTTP API and the BullMQ worker. Postgres is the source of truth. Redis holds rider positions and the job queue.
