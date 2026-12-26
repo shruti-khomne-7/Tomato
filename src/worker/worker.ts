@@ -1,5 +1,6 @@
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
+import type { Database } from '../shared/db.js';
 import type { Logger } from '../shared/logger.js';
 import { connectRedis } from '../shared/redis.js';
 import { HEARTBEAT_EVERY_MS, recordHeartbeat } from './heartbeat.js';
@@ -13,6 +14,7 @@ export interface RunningWorker {
 
 export async function startWorker(
   redisUrl: string,
+  db: Database,
   redis: Redis,
   log: Logger,
 ): Promise<RunningWorker> {
@@ -44,7 +46,7 @@ export async function startWorker(
     QUEUE_NAME,
     async (job) => {
       if (job.name !== 'heartbeat') throw new Error(`Unknown job: ${job.name}`);
-      await recordHeartbeat(redis);
+      await recordHeartbeat(db, redis);
     },
     { connection },
   );

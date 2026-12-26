@@ -49,3 +49,10 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 - Restaurants are placed exactly at `near`. Riders have no position until their first ping.
 - Counts are 0 to 500 and default to 0. `rider_capacity` is 1 to 20 and defaults to 2. `near` is required.
 - The brief gives the hook no login, so while it is on, anyone who can reach the server can create test users.
+
+## Free hosting: 1 vCPU and 0.5 GB per service
+
+- **One app instance.** The locks and constraints would still be correct with more. The plan just does not have room.
+- **At most 5 Postgres connections.** Transactions are short, and every connection costs Postgres memory.
+- **Redis may start empty.** The Free plan has one storage volume, and Postgres needs it. Nothing in Redis is the only copy of an order, offer or payment.
+- **The worker checks Postgres and Redis every 10 seconds.** Free services sleep after a few minutes without outbound traffic, and databases sleep too. This keeps all three awake, and is also the only idle work.

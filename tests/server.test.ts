@@ -1,9 +1,9 @@
 import type { Redis } from 'ioredis';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, registerRoutes } from '../src/app.js';
 import type { HealthReport } from '../src/modules/health/health.schema.js';
 import { type RunningServer, startServer } from '../src/server.js';
-import { createDatabase } from '../src/shared/db.js';
+import { createDatabase, type Database } from '../src/shared/db.js';
 import { connectRedis } from '../src/shared/redis.js';
 import { startWorker } from '../src/worker/worker.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './support/env.js';
@@ -98,6 +98,12 @@ describe('/health when something is down', () => {
 });
 
 describe('starting and stopping', () => {
+  let db: Database;
+  beforeEach(() => {
+    db = createDatabase(TEST_DATABASE_URL, silentLog());
+  });
+  afterEach(() => db.end());
+
   it('refuses connections after it closes, and leaves nothing connected', async () => {
     const server = await startServer(config);
     const url = `${server.app.listeningOrigin}/health`;
@@ -106,12 +112,10 @@ describe('starting and stopping', () => {
     await server.close();
     await expect(fetch(url)).rejects.toThrow();
 
-    const db = createDatabase(TEST_DATABASE_URL, silentLog());
     const { rows } = await db.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM pg_stat_activity
        WHERE datname = current_database() AND pid <> pg_backend_pid()`,
     );
-    await db.end();
     expect(rows).toEqual([{ count: 0 }]);
   });
 
@@ -138,7 +142,7 @@ describe('starting and stopping', () => {
       return 'OK';
     });
 
-    const worker = await startWorker(TEST_REDIS_URL, redis, log);
+    const worker = await startWorker(TEST_REDIS_URL, db, redis, log);
     await vi.waitFor(() => {
       expect(spy).toHaveBeenCalled();
     }, 5_000);
@@ -156,10 +160,25 @@ describe('starting and stopping', () => {
     await redis.quit();
   });
 
+  it('records no heartbeat when the worker cannot reach Postgres', async () => {
+    const log = silentLog();
+    const redis = await connectRedis(TEST_REDIS_URL, log, { offlineQueue: false });
+    await redis.flushdb();
+    const query = vi.spyOn(db, 'query').mockRejectedValue(new Error('Postgres is down'));
+
+    const worker = await startWorker(TEST_REDIS_URL, db, redis, log);
+    await vi.waitFor(() => {
+      expect(query).toHaveBeenCalled();
+    }, 5_000);
+    await worker.close();
+    expect(await redis.exists('worker:heartbeat')).toBe(0);
+    await redis.quit();
+  });
+
   it('puts the job schedule back after Redis restarts empty', async () => {
     const log = silentLog();
     const redis = await connectRedis(TEST_REDIS_URL, log, { offlineQueue: false });
-    const worker = await startWorker(TEST_REDIS_URL, redis, log);
+    const worker = await startWorker(TEST_REDIS_URL, db, redis, log);
 
     // What a restart without saved data looks like: no keys, and every other connection dropped.
     await redis.flushdb();

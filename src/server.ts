@@ -41,7 +41,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
     const redis = await connectRedis(config.redisUrl, app.log, { offlineQueue: false });
     closers.push(() => redis.quit());
 
-    const worker = await startWorker(config.redisUrl, redis, app.log);
+    const worker = await startWorker(config.redisUrl, db, redis, app.log);
     closers.push(worker.close);
 
     const hasWebBuild = existsSync(WEB_ROOT);

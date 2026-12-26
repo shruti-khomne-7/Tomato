@@ -99,6 +99,14 @@ All config comes from env vars, validated at startup, and listed in `.env.exampl
 The repo becomes public on submission day, with its whole history: never commit `.env`, API keys or database URLs.
 Redis must use `maxmemory-policy noeviction`, which BullMQ needs.
 
+## Hosting limits
+
+Railway free or trial plan. I will not pay for anything: never suggest a paid service or plan.
+
+- Design for 1 vCPU and 0.5 GB RAM per service.
+- One app instance, a small Postgres pool and little idle work. Keep the worker polling, so the app does not sleep.
+- In Step 8, run the load test with the app container limited to 1 CPU and 512 MB, and show peak memory.
+
 ## Steps
 
 - [x] 1 Setup: skeleton, schema, Docker, `/docs`, base frontend layout, first deploy

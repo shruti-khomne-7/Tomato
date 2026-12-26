@@ -6,7 +6,8 @@ export type Database = pg.Pool;
 export function createDatabase(url: string, log: Logger): Database {
   const pool = new pg.Pool({
     connectionString: url,
-    max: 10,
+    // Small on purpose. Transactions here are short, and each connection costs Postgres memory.
+    max: 5,
     connectionTimeoutMillis: 5_000,
     application_name: 'tomato-live',
   });
