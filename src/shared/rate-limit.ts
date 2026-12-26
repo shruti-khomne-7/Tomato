@@ -21,6 +21,8 @@ export const LIMITS = {
   passwordsPerAddress: { name: 'password-ip', requests: 60, seconds: 60 },
   /** Questions of one user. Gemini's free tier is shared by everyone. */
   support: { name: 'support', requests: 30, seconds: 60 },
+  /** Demo orders started from one address. Each takes about a minute of pings. */
+  demo: { name: 'demo', requests: 6, seconds: 60 },
 } as const satisfies Record<string, Limit>;
 
 /** Counts one request, and starts the clock with the first one. Both in one step. */

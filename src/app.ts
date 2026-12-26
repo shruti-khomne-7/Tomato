@@ -10,6 +10,8 @@ import {
 import type { Redis } from 'ioredis';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { type Caller, registerTokens } from './modules/auth/tokens.js';
+import { Demos } from './modules/demo/demo.js';
+import { demoRoutes } from './modules/demo/demo.routes.js';
 import type { DispatchSignals } from './modules/dispatch/dispatch-queue.js';
 import { dispatchRoutes } from './modules/dispatch/dispatch.routes.js';
 import { evalRoutes } from './modules/eval/eval.routes.js';
@@ -148,7 +150,11 @@ export async function registerRoutes(
   await app.register(dispatchRoutes(db, tracking));
   await app.register(supportRoutes(db, locations, assistant, limiter));
   await app.register(paymentRoutes(db, config.paymentWebhookSecret));
-  if (config.evalHooksEnabled) await app.register(evalRoutes(db));
+  if (config.evalHooksEnabled) {
+    await app.register(evalRoutes(db));
+    const demos = new Demos({ app, db, webhookSecret: config.paymentWebhookSecret });
+    await app.register(demoRoutes(demos, limiter, addressOf));
+  }
 
   if (webRoot !== undefined) {
     await app.register(fastifyStatic, {
@@ -166,5 +172,7 @@ export async function registerRoutes(
         }
       },
     });
+    // The page itself decides what to show for this address.
+    app.get('/system', { schema: { hide: true } }, (_request, reply) => reply.sendFile('index.html'));
   }
 }

@@ -146,12 +146,21 @@ index that prevent double assignment are the same code for every offer.
 | Support questions of one user | 30 |
 | Login attempts for one email | 10 |
 | Logins and registrations from one address | 60 |
+| Demo orders from one address | 6 |
 
-- **Limits follow the user, not the address,** because a whole office or a load test can share one address. Only password requests are also counted by address, as nobody is signed in yet.
+- **Limits follow the user, not the address,** because a whole office or a load test can share one address. Only password requests and demo orders are counted by address, as nobody is signed in yet.
 - **Never limited:** the payment webhook, because a refused payment event could be lost, the eval hook, and the users it creates. Those users carry a mark in their signed token. Only support questions count for them too, because everyone shares one Gemini quota.
 - **A 429 says when to come back** in `Retry-After`.
 - **If Redis is down, nobody is limited.** Serving everyone beats serving no one.
 - **`CLIENT_IP_HEADER` is off by default.** Anyone can send a header, so it is only trusted behind a proxy that sets it. On Railway that is `x-real-ip`.
+
+## Demo orders
+
+- **The server plays all the parts.** Signing a payment needs the webhook secret, which must never reach a browser.
+- **Every step goes through the public routes,** so the demo passes the same checks as a real order and proves that they work together.
+- **Demos take place in the Arabian Sea,** each at another spot. Riders are only offered orders within 5 km, so a demo can never take an order from a real rider or a load test, nor lose its own to one.
+- **At most 5 run at once,** because each sends a ping every second.
+- **An interrupted demo is closed.** When the server stops, its order is cancelled, or delivered if the food was already picked up. Only a crash can leave one open.
 
 ## Requests
 

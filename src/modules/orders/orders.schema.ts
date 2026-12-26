@@ -106,6 +106,7 @@ export type Order = z.infer<typeof orderSchema>;
 export const trackedOrderSchema = z
   .object({
     ...orderFields,
+    restaurant_location: locationSchema,
     rider_location: locationSchema
       .extend({ online: z.boolean(), last_seen_at: z.iso.datetime() })
       .nullable()
@@ -118,6 +119,7 @@ export const trackedOrderSchema = z
     examples: [
       {
         ...exampleOrder,
+        restaurant_location: { lat: 18.5204, lng: 73.8567 },
         rider_location: null,
         eta_seconds: 1677,
         eta_minutes: 28,

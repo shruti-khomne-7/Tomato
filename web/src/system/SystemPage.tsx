@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { describeHealth } from './describeHealth.js';
 import './system.css';
 import { type HealthState, useHealth } from './useHealth.js';
@@ -12,6 +13,9 @@ function headlineFor(state: HealthState): string {
 
 export function SystemPage() {
   const state = useHealth();
+  useEffect(() => {
+    document.title = 'System | Tomato Live';
+  }, []);
 
   return (
     <div className="system">

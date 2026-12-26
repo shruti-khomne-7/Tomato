@@ -1,5 +1,5 @@
 # Tests orders, payments, rider locations, dispatch, live tracking, batching,
-# rate limits and support against a running server.
+# demo orders, rate limits and support against a running server.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1 -BaseUrl http://localhost:3000 -Secret local-dev-webhook-secret
@@ -111,7 +111,7 @@ function Check($Name, $Expected, $Actual) {
 function NewId { return [guid]::NewGuid().ToString() }
 
 # The newest routes this script needs. Add to this list when a step adds routes.
-$newestRoutes = @('/api/orders/{id}/track', '/api/support/ask', '/api/admin/late-orders')
+$newestRoutes = @('/api/orders/{id}/track', '/api/support/ask', '/api/admin/late-orders', '/api/demo/orders')
 
 Write-Host "Testing $BaseUrl"
 
@@ -119,7 +119,6 @@ $docs = Send 'GET' '/docs/json'
 $routes = @()
 if ($docs.Status -eq 200 -and $docs.Body) { $routes = @($docs.Body.paths.PSObject.Properties.Name) }
 $missing = @($newestRoutes | Where-Object { $routes -notcontains $_ })
-if ($missing.Count -eq 0 -and -not $docs.Body.paths.'/api/orders'.post.responses.'429') { $missing = @('the rate limits') }
 if ($missing.Count -gt 0) {
   Write-Host "deploy not finished: /docs/json (HTTP $($docs.Status)) is missing $($missing -join ', ')" -ForegroundColor Yellow
   Write-Host 'Wait until "railway service list" shows no build running, then run this again.'
@@ -305,6 +304,21 @@ foreach ($orderId in $here, $second) {
 [void](SetStatus $elsewhere 'PICKED_UP' $rider)
 [void](SetStatus $elsewhere 'DELIVERED' $rider)
 
+Write-Host "`nDemo order"
+Check 'the Track page opens' 200 (Send 'GET' '/').Status
+Check 'so does the System page' 200 (Send 'GET' '/system').Status
+$demo = Send 'POST' '/api/demo/orders'
+Check 'a demo starts without an account' 201 $demo.Status
+Write-Host '  Watching it for up to 90 seconds...'
+$stream = OpenStream $demo.Body.order_id $demo.Body
+$statuses = @()
+$until = (Get-Date).AddSeconds(90)
+while ((Get-Date) -lt $until -and -not $stream.Ended) {
+  $update = NextUpdate $stream 'status' 5
+  if ($update) { $statuses += $update.status }
+}
+Check 'it goes through every status' 'ACCEPTED READY PICKED_UP DELIVERED' ($statuses -join ' ')
+
 Write-Host "`nRate limits"
 $guess = '{"email":"nobody-' + (NewId) + '@example.com","password":"wrong-password"}'
 $codes = 1..11 | ForEach-Object { (Send 'POST' '/api/auth/login' $null $guess).Status }
@@ -336,6 +350,9 @@ Check 'the late-orders report is for admins only' 403 (Send 'GET' '/api/admin/la
 
 if ($WaitForTimeout) {
   Write-Host '  Ignoring an offer for 30 seconds...'
+  # Both have been silent for a while, and are offline after 60 seconds.
+  [void](Ping $rider.id $rider $moved)
+  [void](Ping $otherRider.id $otherRider ($lat + 0.009))
   $ignored = ReadyOrder
   $first = WaitForOffer $rider $ignored
   Check 'the nearest rider is asked first' $ignored $first.order_id

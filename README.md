@@ -10,6 +10,7 @@ The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the reasons behind the design
 
 | Try it | How |
 |---|---|
+| Watch an order being delivered, without an account | Open the [live page](https://tomato-production-ad893690.up.railway.app) and press "Watch a demo order" |
 | Contest load against the live server | `npx tsx scripts/simulate.ts --contest --url https://tomato-production-ad893690.up.railway.app --secret whsec_aiopen_r2_test`, after `npm ci` |
 | Everything on your machine | [Run it](#run-it) |
 | Tests | [Check](#check) |
@@ -66,11 +67,14 @@ With Docker:
 docker compose up --build -d --wait
 ```
 
+Set `EVAL_HOOKS_ENABLED=true` in `.env` first if you want demo orders and test users.
+
 Only port 3000 is opened on your machine. Postgres and Redis stay inside the Compose network. Stop everything with `docker compose down`.
 
 | Address | What it is |
 |---|---|
-| http://localhost:3000 | System page |
+| http://localhost:3000 | Track page |
+| http://localhost:3000/system | System page |
 | http://localhost:3000/docs | API docs |
 | http://localhost:3000/health | Health check |
 
@@ -256,6 +260,12 @@ events.onmessage = ({ data }) => show(JSON.parse(data));
 - `GET /api/orders/:id` shows the same position and ETA.
 - Railway ends every request after 15 minutes. A browser reconnects by itself after 3 seconds and starts with a fresh snapshot, so nothing is missed.
 
+### Track page
+
+The page at `/` follows one order through this stream. "Watch a demo order" calls `POST /api/demo/orders`, which exists only with `EVAL_HOOKS_ENABLED=true`. The server then plays the customer, restaurant, rider and payment provider, each through the same routes and checks as everyone else, webhook signature included.
+
+To follow another order, open `/#order=<order id>&token=<token>`. Nothing after `#` is ever sent to the server. The colour goes from green to red as the promised time is used up, and red always means late.
+
 With 300 streams and 100 riders pinging every 5 seconds, on 1 CPU and 512 MB, every update arrived. The median time from ping to viewer was 1 ms, the 99th percentile 5 ms, and peak memory 154 MB.
 
 ## Support
@@ -304,6 +314,7 @@ On Gemini's free tier, Google may use the text it receives to improve its produc
 | Support questions of one user | 30 |
 | Login attempts for one email | 10 |
 | Logins and registrations from one address | 60 |
+| Demo orders from one address | 6, and 5 at a time for everyone |
 
 Above a limit the answer is 429, with a `Retry-After` header. The payment webhook, the eval hook and the users it creates are never limited, apart from their support questions.
 

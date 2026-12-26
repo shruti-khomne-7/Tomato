@@ -82,7 +82,7 @@ export function orderRoutes({
         const order = await findOrder(db, request.user, request.params.id);
         const [facts] = await loadFacts(db, locations, [order.id]);
         if (!facts) throw new Error('The order disappeared while it was read');
-        return { ...order, ...describeLive(facts) };
+        return { ...order, restaurant_location: facts.restaurant, ...describeLive(facts) };
       },
     );
 
