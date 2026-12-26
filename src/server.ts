@@ -66,7 +66,7 @@ export async function startServer(
     const dispatcher = new Dispatcher(
       db,
       locations,
-      config.offerSeconds,
+      { offerSeconds: config.offerSeconds, batching: config.batchingEnabled },
       (orderId, expiresInMs) => {
         dispatchQueue.offerExpiresIn(orderId, expiresInMs);
       },

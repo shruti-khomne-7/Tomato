@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+/** Not a coerced boolean: Boolean("false") is true, which would open the test hook by mistake. */
+const onOrOff = (byDefault: 'true' | 'false') =>
+  z
+    .enum(['true', 'false'], 'must be true or false')
+    .default(byDefault)
+    .transform((value) => value === 'true');
+
 const envSchema = z
   .object({
     HOST: z.string().default('0.0.0.0'),
@@ -11,11 +18,8 @@ const envSchema = z
     REDIS_URL: z.url({ protocol: /^rediss?$/, error: 'must be a redis:// or rediss:// URL' }),
     JWT_SECRET: z.string('is required').min(32, 'must be at least 32 characters'),
     PAYMENT_WEBHOOK_SECRET: z.string('is required').min(16, 'must be at least 16 characters'),
-    // Not a coerced boolean: Boolean("false") is true, which would open the test hook by mistake.
-    EVAL_HOOKS_ENABLED: z
-      .enum(['true', 'false'], 'must be true or false')
-      .default('false')
-      .transform((value) => value === 'true'),
+    EVAL_HOOKS_ENABLED: onOrOff('false'),
+    BATCHING_ENABLED: onOrOff('true'),
     CLIENT_IP_HEADER: z.string().regex(/^[a-z-]+$/, 'must be a lower-case header name').optional(),
     DISPATCH_RADIUS_KM: z.coerce.number().min(0.1).max(50).default(5),
     OFFER_SECONDS: z.coerce.number().int().min(1).max(600).default(30),
@@ -45,6 +49,8 @@ export interface Config {
   dispatchRadiusKm: number;
   /** How long a rider has to accept an offer. */
   offerSeconds: number;
+  /** Whether a rider already collecting at a restaurant may be preferred for its next order. */
+  batchingEnabled: boolean;
   /** Null means support answers from its template only. */
   gemini: { apiKey: string; model: string } | null;
   /** The admin account to create at startup, when one is configured. */
@@ -80,6 +86,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     clientIpHeader: values.CLIENT_IP_HEADER ?? null,
     dispatchRadiusKm: values.DISPATCH_RADIUS_KM,
     offerSeconds: values.OFFER_SECONDS,
+    batchingEnabled: values.BATCHING_ENABLED,
     gemini:
       values.GEMINI_API_KEY === undefined
         ? null

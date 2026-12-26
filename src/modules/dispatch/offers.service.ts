@@ -1,6 +1,8 @@
 import type { PoolClient } from 'pg';
 import { type Database, inTransaction } from '../../shared/db.js';
 import { AppError } from '../../shared/errors.js';
+import type { Location } from '../../shared/location.js';
+import { type Candidate, chooseRider } from './batching.js';
 
 /*
  * The rules that keep dispatch safe:
@@ -19,13 +21,20 @@ const PENDING_OFFERS = `(
 )`;
 
 export type OfferResult =
-  | { result: 'offered'; riderId: string; expiresInMs: number }
+  | { result: 'offered'; riderId: string; batched: boolean; expiresInMs: number }
   /** An earlier offer is still open. */
   | { result: 'already-offered' }
   /** Nobody nearby has room. The order keeps waiting. */
   | { result: 'no-rider' }
   /** The order is assigned, cancelled or not ready. */
   | { result: 'not-needed' };
+
+export interface OfferOptions {
+  /** How long a rider has to answer. */
+  offerSeconds: number;
+  /** Whether a rider who is collecting at the restaurant may be preferred. */
+  batching: boolean;
+}
 
 /** Every retry means another order took the rider we chose, so real progress was made. */
 const MAX_ATTEMPTS = 20;
@@ -38,11 +47,11 @@ export async function offerToNearest(
   db: Database,
   orderId: string,
   nearestFirst: string[],
-  offerSeconds: number,
+  options: OfferOptions,
 ): Promise<OfferResult> {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     const outcome = await inTransaction(db, (tx) =>
-      tryOffer(tx, orderId, nearestFirst, offerSeconds),
+      tryOffer(tx, orderId, nearestFirst, options),
     );
     if (outcome.result !== 'rider-just-filled') return outcome;
   }
@@ -53,13 +62,15 @@ async function tryOffer(
   tx: PoolClient,
   orderId: string,
   nearestFirst: string[],
-  offerSeconds: number,
+  { offerSeconds, batching }: OfferOptions,
 ): Promise<OfferResult | { result: 'rider-just-filled' }> {
-  const order = await tx.query(
-    `SELECT 1 FROM orders WHERE id = $1 AND status = 'READY' AND rider_id IS NULL FOR UPDATE`,
+  const locked = await tx.query<{ restaurant_id: string; dropoff: Location }>(
+    `SELECT restaurant_id, json_build_object('lat', dropoff_lat, 'lng', dropoff_lng) AS dropoff
+     FROM orders WHERE id = $1 AND status = 'READY' AND rider_id IS NULL FOR UPDATE`,
     [orderId],
   );
-  if (order.rowCount === 0) return { result: 'not-needed' };
+  const [order] = locked.rows;
+  if (!order) return { result: 'not-needed' };
 
   await tx.query(
     `UPDATE offers SET status = 'EXPIRED', resolved_at = clock_timestamp()
@@ -71,20 +82,12 @@ async function tryOffer(
   ]);
   if (open.rowCount !== 0) return { result: 'already-offered' };
 
-  // Fewest earlier offers for this order first, then nearest. So everyone is tried once
-  // before anyone is asked again.
-  const chosen = await tx.query<{ id: string }>(
-    `SELECT r.id
-     FROM unnest($2::uuid[]) WITH ORDINALITY AS near (rider_id, position)
-     JOIN riders r ON r.id = near.rider_id
-     WHERE r.active_orders + ${PENDING_OFFERS} < r.capacity
-     ORDER BY (SELECT count(*) FROM offers t WHERE t.order_id = $1 AND t.rider_id = r.id),
-              near.position
-     LIMIT 1`,
-    [orderId, nearestFirst],
-  );
-  const riderId = chosen.rows[0]?.id;
-  if (riderId === undefined) return { result: 'no-rider' };
+  const candidates = await ridersToAsk(tx, orderId, order.restaurant_id, nearestFirst);
+  const choice = batching
+    ? chooseRider(candidates, await locationOf(tx, order.restaurant_id), order.dropoff)
+    : candidates[0] && { id: candidates[0].id, batched: false };
+  if (!choice) return { result: 'no-rider' };
+  const riderId = choice.id;
 
   // The choice was made without a lock. Take it, then count again: another order may have
   // been offered to this rider in between.
@@ -100,7 +103,49 @@ async function tryOffer(
      VALUES ($1, $2, clock_timestamp(), clock_timestamp() + make_interval(secs => $3))`,
     [orderId, riderId, offerSeconds],
   );
-  return { result: 'offered', riderId, expiresInMs: offerSeconds * 1000 };
+  const { batched } = choice;
+  return { result: 'offered', riderId, batched, expiresInMs: offerSeconds * 1000 };
+}
+
+/**
+ * Riders with room. Fewest earlier offers for this order first, then nearest, so everyone is
+ * tried once before anyone is asked again.
+ */
+async function ridersToAsk(
+  tx: PoolClient,
+  orderId: string,
+  restaurantId: string,
+  nearestFirst: string[],
+): Promise<Candidate[]> {
+  const { rows } = await tx.query<Candidate>(
+    `SELECT r.id,
+            asked.times AS "timesAsked",
+            (r.active_orders + ${PENDING_OFFERS})::int AS load,
+            CASE WHEN r.active_orders > 0 THEN (
+              SELECT CASE WHEN bool_and(s.status = 'READY' AND s.restaurant_id = $3)
+                          THEN json_agg(json_build_object('lat', s.dropoff_lat, 'lng', s.dropoff_lng))
+                     END
+              FROM orders s WHERE s.rider_id = r.id AND s.status IN ('READY', 'PICKED_UP')
+            ) END AS "collectingFor"
+     FROM unnest($2::uuid[]) WITH ORDINALITY AS near (rider_id, position)
+     JOIN riders r ON r.id = near.rider_id
+     CROSS JOIN LATERAL (
+       SELECT count(*)::int AS times FROM offers t WHERE t.order_id = $1 AND t.rider_id = r.id
+     ) AS asked
+     WHERE r.active_orders + ${PENDING_OFFERS} < r.capacity
+     ORDER BY asked.times, near.position`,
+    [orderId, nearestFirst, restaurantId],
+  );
+  return rows;
+}
+
+async function locationOf(tx: PoolClient, restaurantId: string): Promise<Location> {
+  const { rows } = await tx.query<Location>('SELECT lat, lng FROM restaurants WHERE id = $1', [
+    restaurantId,
+  ]);
+  const [location] = rows;
+  if (!location) throw new Error('The order has no restaurant');
+  return location;
 }
 
 /** Assigns the order to the rider, or throws a 409 that says why not. */

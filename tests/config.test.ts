@@ -22,6 +22,7 @@ describe('loadConfig', () => {
       clientIpHeader: null,
       dispatchRadiusKm: 5,
       offerSeconds: 30,
+      batchingEnabled: true,
       gemini: null,
       admin: null,
     });

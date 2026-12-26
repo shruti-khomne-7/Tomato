@@ -45,8 +45,18 @@ export const testTracking = (db: Database, redis: Redis, locations: LocationStor
   new Tracking({ db, redis, subscriber: redis, locations, log: silentLog() });
 
 /** A dispatcher that sets no timers, for tests that decide themselves when to look again. */
-export function testDispatcher(db: Database, locations: LocationStore, offerSeconds = 30) {
-  return new Dispatcher(db, locations, offerSeconds, () => undefined, silentLog());
+export function testDispatcher(
+  db: Database,
+  locations: LocationStore,
+  { offerSeconds = 30, batching = true } = {},
+) {
+  return new Dispatcher(
+    db,
+    locations,
+    { offerSeconds, batching },
+    () => undefined,
+    silentLog(),
+  );
 }
 
 /** The part of an app response these tests look at. */

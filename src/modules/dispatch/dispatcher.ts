@@ -2,6 +2,7 @@ import type { Database } from '../../shared/db.js';
 import type { Logger } from '../../shared/logger.js';
 import type { LocationStore } from '../locations/location-store.js';
 import {
+  type OfferOptions,
   offerToNearest,
   type OfferResult,
   ridersWithRoom,
@@ -14,7 +15,7 @@ export class Dispatcher {
   constructor(
     private readonly db: Database,
     private readonly locations: LocationStore,
-    private readonly offerSeconds: number,
+    private readonly options: OfferOptions,
     private readonly onOffered: (orderId: string, expiresInMs: number) => void,
     private readonly log: Logger,
   ) {}
@@ -65,7 +66,7 @@ export class Dispatcher {
   }
 
   private async offer(orderId: string, riders: string[]): Promise<OfferResult> {
-    const outcome = await offerToNearest(this.db, orderId, riders, this.offerSeconds);
+    const outcome = await offerToNearest(this.db, orderId, riders, this.options);
     this.log.info({ orderId, ...outcome }, 'dispatch');
     if (outcome.result === 'offered') this.onOffered(orderId, outcome.expiresInMs);
     return outcome;

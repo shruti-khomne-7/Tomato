@@ -92,6 +92,19 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 - **Accepting does not change the order's status.** It stays `READY`, now with a rider, until that rider sets `PICKED_UP`.
 - **Accepting another rider's offer is 409.** Using another rider's ID in the URL is 403.
 
+## Batching
+
+On by default, `BATCHING_ENABLED=false` turns it off. A rider may be preferred for an order when all of
+this is true:
+
+- Everyone nearer is busy with something else. An idle rider who is nearer always wins.
+- All their orders are from this restaurant and still have to be picked up, so they come here anyway.
+- They have room, and have not been asked more often than the others.
+- The drop-offs are at most 1.5 km apart, and serving both adds at most 1 km to the longer trip.
+
+Batching only changes who is asked. The row locks, the second count of the rider's load and the unique
+index that prevent double assignment are the same code for every offer.
+
 ## Live tracking
 
 - **Server-Sent Events, not WebSockets.** Updates only go one way, browsers reconnect by themselves, and it is ordinary HTTP.
