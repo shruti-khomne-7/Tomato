@@ -202,6 +202,8 @@ npx tsx scripts/simulate.ts --contest   # 300 orders in 2 minutes, 100 moving ri
 
 It prints delivered orders, double assignments, capacity breaches, stuck orders and timings, and exits with 1 if anything is wrong. Add `--url` and `--secret` for a deployed server, or `--help` for every option. Riders ride 15 times faster than real ones, so orders arrive sooner than their ETA says.
 
+If connections break, it also says why and when. Broken connections all at one moment and no 502s point at the network between you and the server. Answers of 502 point at a restart of the app. Slow answers without breaks point at a busy server.
+
 ### Load test
 
 The app was limited to 1 CPU and 512 MB, with Postgres 18 and Redis 8.2 beside it. Every order had a customer watching its stream.

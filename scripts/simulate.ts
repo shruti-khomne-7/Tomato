@@ -96,11 +96,24 @@ const acceptedBy = new Map<string, string[]>();
 const handedOver = new Set<string>();
 let capacityBreaches = 0;
 const watching = { opened: 0, sawDelivered: 0, updates: 0, withRider: 0, reconnects: 0 };
+let startedAt = Date.now();
+/** Every request without an answer and every broken stream: when, and why. */
+const problems: { atMs: number; kind: 'request' | 'stream'; reason: string }[] = [];
 let finished = false;
 const stopWatching = new AbortController();
 
 function note(timing: string, since: number | undefined): void {
   if (since !== undefined) timings[timing]?.push(Date.now() - since);
+}
+
+/** The network's own code, such as ECONNRESET, which fetch hides inside its error. */
+function reasonOf(error: unknown): string {
+  const cause = error instanceof Error ? (error.cause ?? error) : error;
+  if (!(cause instanceof Error)) return String(cause);
+  return 'code' in cause ? String(cause.code) : cause.message;
+}
+function problem(kind: 'request' | 'stream', reason: string): void {
+  problems.push({ atMs: Date.now() - startedAt, kind, reason });
 }
 
 // --- Talking to the API ----------------------------------------------------------------------
@@ -110,7 +123,7 @@ async function call(
   path: string,
   { token, body, headers }: { token?: string; body?: string; headers?: Record<string, string> },
 ): Promise<Reply> {
-  const startedAt = performance.now();
+  const sentAt = performance.now();
   let reply: Reply;
   try {
     const response = await fetch(`${BASE_URL}${path}`, {
@@ -122,10 +135,14 @@ async function call(
       },
       ...(body !== undefined && { body }),
     });
-    reply = { status: response.status, body: await response.json() };
-    responseMs.push(performance.now() - startedAt);
-  } catch {
+    // An error page from a proxy is an answer too, even though it is not JSON.
+    const text = await response.text();
+    const isJson = response.headers.get('content-type')?.includes('json') === true;
+    reply = { status: response.status, body: isJson ? JSON.parse(text) : null };
+    responseMs.push(performance.now() - sentAt);
+  } catch (error) {
     reply = { status: 0, body: null }; // no answer at all, counted like any other result
+    problem('request', reasonOf(error));
   }
   const key = `${label}: ${reply.status === 0 ? 'no answer' : reply.status}`;
   answers.set(key, (answers.get(key) ?? 0) + 1);
@@ -284,6 +301,7 @@ async function watch(orderId: string, { token }: Actor): Promise<void> {
         headers: { authorization: `Bearer ${token}` },
         signal: stopWatching.signal,
       });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       let pending = '';
       const decoder = new TextDecoder();
       for await (const bytes of response.body ?? []) {
@@ -302,8 +320,10 @@ async function watch(orderId: string, { token }: Actor): Promise<void> {
           }
         }
       }
-    } catch {
+      problem('stream', 'ended by the server');
+    } catch (error) {
       if (stopWatching.signal.aborted) return;
+      problem('stream', reasonOf(error));
     }
     watching.reconnects += 1;
     await wait(1_000);
@@ -311,7 +331,7 @@ async function watch(orderId: string, { token }: Actor): Promise<void> {
 }
 
 async function placeOrder(index: number, customer: Actor, restaurant: Actor): Promise<void> {
-  const startedAt = Date.now();
+  const placedAt = Date.now();
   const key = randomUUID();
   const placed = await insist(() =>
     call('POST order', '/api/orders', {
@@ -327,7 +347,7 @@ async function placeOrder(index: number, customer: Actor, restaurant: Actor): Pr
   if (placed.status !== 201 && placed.status !== 200) return;
   const order = placed.body as { id: string; total: number };
   orders.push({ id: order.id, customer });
-  orderedAt.set(order.id, startedAt);
+  orderedAt.set(order.id, placedAt);
   if (!values['no-watching']) void watch(order.id, customer);
 
   const event = JSON.stringify({
@@ -381,7 +401,7 @@ const pick = (list: Actor[], index: number): Actor => {
 console.info(
   `${RIDERS} riders, ${ORDERS} orders in ${ORDERING_MS / 1000} s, against ${BASE_URL}`,
 );
-const startedAt = Date.now();
+startedAt = Date.now();
 const elapsed = () => Math.round((Date.now() - startedAt) / 1000);
 const riders = actors.riders.map((actor) => new Rider(actor).work());
 await wait(PING_MS); // everyone has sent a first ping
@@ -451,6 +471,26 @@ if (!values['no-watching']) {
   row('saw their order delivered', watching.sawDelivered);
   row('updates received', `${watching.updates}, ${watching.withRider} with the rider's position`);
   row('streams opened again', watching.reconnects);
+}
+
+if (problems.length > 0) {
+  console.info('\nConnection problems');
+  for (const kind of ['request', 'stream'] as const) {
+    const counts = new Map<string, number>();
+    for (const { reason } of problems.filter((one) => one.kind === kind)) {
+      counts.set(reason, (counts.get(reason) ?? 0) + 1);
+    }
+    const reasons = [...counts].map(([reason, count]) => `${count} x ${reason}`).join(', ');
+    row(kind === 'request' ? 'requests without an answer' : 'broken streams', reasons || 'none');
+  }
+  // All at one moment points at the network or a restart, spread out at a busy server.
+  const during = (from: number) =>
+    problems.filter(({ atMs }) => atMs >= from && atMs < from + 5_000).length;
+  const worst = problems.reduce((a, b) => (during(b.atMs) > during(a.atMs) ? b : a));
+  row(
+    'worst 5 seconds',
+    `${during(worst.atMs)} of ${problems.length}, starting ${Math.round(worst.atMs / 1000)} s after the first order`,
+  );
 }
 
 console.info('\nAnswers');
