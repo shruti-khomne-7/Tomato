@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { createApp, registerRoutes } from './app.js';
 import { ensureAdmin } from './modules/auth/auth.service.js';
+import { LocationStore } from './modules/locations/location-store.js';
 import type { Config } from './shared/config.js';
 import { createDatabase } from './shared/db.js';
 import { migrate } from './shared/migrate.js';
@@ -42,7 +43,15 @@ export async function startServer(config: Config): Promise<RunningServer> {
     closers.push(() => redis.quit());
     await checkEvictionPolicy(redis, app.log);
 
-    const worker = await startWorker(config.redisUrl, db, redis, app.log);
+    const locations = new LocationStore(redis, config.dispatchRadiusKm);
+
+    const worker = await startWorker({
+      redisUrl: config.redisUrl,
+      db,
+      redis,
+      locations,
+      log: app.log,
+    });
     closers.push(worker.close);
 
     const hasWebBuild = existsSync(WEB_ROOT);
@@ -51,6 +60,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
       config,
       db,
       redis,
+      locations,
       ...(hasWebBuild && { webRoot: WEB_ROOT }),
     });
 

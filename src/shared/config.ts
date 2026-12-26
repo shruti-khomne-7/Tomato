@@ -16,6 +16,7 @@ const envSchema = z
       .enum(['true', 'false'], 'must be true or false')
       .default('false')
       .transform((value) => value === 'true'),
+    DISPATCH_RADIUS_KM: z.coerce.number().min(0.1).max(50).default(5),
     ADMIN_EMAIL: z.email('must be an email address').optional(),
     ADMIN_PASSWORD: z.string().min(12, 'must be at least 12 characters').max(128).optional(),
   })
@@ -33,6 +34,8 @@ export interface Config {
   jwtSecret: string;
   paymentWebhookSecret: string;
   evalHooksEnabled: boolean;
+  /** How far from a restaurant to look for riders. */
+  dispatchRadiusKm: number;
   /** The admin account to create at startup, when one is configured. */
   admin: { email: string; password: string } | null;
 }
@@ -63,6 +66,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     jwtSecret: values.JWT_SECRET,
     paymentWebhookSecret: values.PAYMENT_WEBHOOK_SECRET,
     evalHooksEnabled: values.EVAL_HOOKS_ENABLED,
+    dispatchRadiusKm: values.DISPATCH_RADIUS_KM,
     admin:
       values.ADMIN_EMAIL !== undefined && values.ADMIN_PASSWORD !== undefined
         ? { email: values.ADMIN_EMAIL, password: values.ADMIN_PASSWORD }

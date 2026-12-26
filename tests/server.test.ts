@@ -2,6 +2,7 @@ import type { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, registerRoutes } from '../src/app.js';
 import type { HealthReport } from '../src/modules/health/health.schema.js';
+import { LocationStore } from '../src/modules/locations/location-store.js';
 import { type RunningServer, startServer } from '../src/server.js';
 import { createDatabase, type Database } from '../src/shared/db.js';
 import { checkEvictionPolicy, connectRedis } from '../src/shared/redis.js';
@@ -77,7 +78,7 @@ describe('/health when something is down', () => {
     const redis = await connectRedis(TEST_REDIS_URL, log, { offlineQueue: false });
     breakRedis(redis);
     const app = createApp('silent');
-    await registerRoutes(app, { config, db, redis });
+    await registerRoutes(app, { config, db, redis, locations: new LocationStore(redis, 5) });
     cleanUps.push(
       () => app.close(),
       () => db.end(),
@@ -156,11 +157,16 @@ describe('starting and stopping', () => {
     await server.close();
     await expect(fetch(url)).rejects.toThrow();
 
-    const { rows } = await db.query<{ count: number }>(
-      `SELECT count(*)::int AS count FROM pg_stat_activity
-       WHERE datname = current_database() AND pid <> pg_backend_pid()`,
-    );
-    expect(rows).toEqual([{ count: 0 }]);
+    // Postgres lists a closed connection for a few milliseconds more, and lists its own
+    // background workers too, so count only ours and allow a moment.
+    await vi.waitFor(async () => {
+      const { rows } = await db.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM pg_stat_activity
+         WHERE application_name = 'tomato-live' AND datname = current_database()
+           AND pid <> pg_backend_pid()`,
+      );
+      expect(rows).toEqual([{ count: 0 }]);
+    }, 2_000);
   });
 
   it('stops startup when Redis cannot be reached', async () => {
@@ -186,7 +192,13 @@ describe('starting and stopping', () => {
       return 'OK';
     });
 
-    const worker = await startWorker(TEST_REDIS_URL, db, redis, log);
+    const worker = await startWorker({
+      redisUrl: TEST_REDIS_URL,
+      db,
+      redis,
+      locations: new LocationStore(redis, 5),
+      log,
+    });
     await vi.waitFor(() => {
       expect(spy).toHaveBeenCalled();
     }, 5_000);
@@ -210,7 +222,13 @@ describe('starting and stopping', () => {
     await redis.flushdb();
     const query = vi.spyOn(db, 'query').mockRejectedValue(new Error('Postgres is down'));
 
-    const worker = await startWorker(TEST_REDIS_URL, db, redis, log);
+    const worker = await startWorker({
+      redisUrl: TEST_REDIS_URL,
+      db,
+      redis,
+      locations: new LocationStore(redis, 5),
+      log,
+    });
     await vi.waitFor(() => {
       expect(query).toHaveBeenCalled();
     }, 5_000);
@@ -222,7 +240,13 @@ describe('starting and stopping', () => {
   it('puts the job schedule back after Redis restarts empty', async () => {
     const log = silentLog();
     const redis = await connectRedis(TEST_REDIS_URL, log, { offlineQueue: false });
-    const worker = await startWorker(TEST_REDIS_URL, db, redis, log);
+    const worker = await startWorker({
+      redisUrl: TEST_REDIS_URL,
+      db,
+      redis,
+      locations: new LocationStore(redis, 5),
+      log,
+    });
 
     // What a restart without saved data looks like: no keys, and every other connection dropped.
     await redis.flushdb();

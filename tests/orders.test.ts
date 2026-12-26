@@ -45,6 +45,23 @@ describe('placing an order', () => {
     expect((await world.place({ items })).json<Order>().total).toBe(0.59);
   });
 
+  it('counts an item once when it has no quantity, and ignores unknown fields', async () => {
+    const response = await world.place({
+      items: [{ name: 'Idli', price: 40, spice: 'mild' }],
+      notes: 'Ring twice',
+      status: 'DELIVERED',
+      id: 'my-own-id',
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({
+      status: 'PLACED',
+      total: 40,
+      items: [{ name: 'Idli', quantity: 1, price: 40 }],
+    });
+    expect(response.json()).not.toHaveProperty('notes');
+    expect(response.json<Order>().id).not.toBe('my-own-id');
+  });
+
   it.each([
     ['no restaurant', { restaurant_id: undefined }],
     ['a restaurant ID that is not a UUID', { restaurant_id: 'r1' }],
@@ -112,6 +129,13 @@ describe('Idempotency-Key', () => {
     const key = randomUUID();
     await world.place({ items: [{ name: 'A', quantity: 1, price: 5 }] }, { key });
     const repeat = await world.place({ items: [{ price: 5, quantity: 1, name: 'A' }] }, { key });
+    expect(repeat.statusCode).toBe(200);
+  });
+
+  it('treats a missing quantity and a quantity of 1 as the same order', async () => {
+    const key = randomUUID();
+    await world.place({ items: [{ name: 'A', price: 5 }] }, { key });
+    const repeat = await world.place({ items: [{ name: 'A', price: 5, quantity: 1 }] }, { key });
     expect(repeat.statusCode).toBe(200);
   });
 

@@ -16,7 +16,7 @@ const MAX_TOTAL_PAISE = toPaise(1_000_000);
 
 const itemSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  quantity: z.int().min(1).max(100),
+  quantity: z.int().min(1).max(100).default(1),
   price: rupeesSchema.describe('Price of one, in rupees'),
 });
 
@@ -30,8 +30,8 @@ const exampleItems = [
   { name: 'Filter coffee', quantity: 1, price: 30 },
 ];
 
-// Loose, so extra fields are accepted. They still count when comparing two requests that
-// share an Idempotency-Key, because a changed note is a changed request.
+// Loose, so unknown fields are accepted and have no effect on the order. They are kept only to
+// compare two requests with one Idempotency-Key, because any changed body must be a 409.
 export const createOrderSchema = z
   .looseObject({
     restaurant_id: z.uuid(),

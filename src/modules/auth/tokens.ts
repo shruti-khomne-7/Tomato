@@ -49,9 +49,10 @@ export function requireRole(...roles: Role[]): onRequestAsyncHookHandler {
   };
 }
 
-/** Goes after requireRole on /riders/:id routes: riders act only for themselves. */
+/** Goes after requireRole on /riders/:id routes: riders act only for themselves, admins for all. */
 export function requireOwnId(request: FastifyRequest<{ Params: { id: string } }>): Promise<void> {
-  if (request.params.id.toLowerCase() !== request.user.id) {
+  const { id, role } = request.user;
+  if (role !== 'admin' && request.params.id.toLowerCase() !== id) {
     return Promise.reject(new AppError(403, 'FORBIDDEN', 'This belongs to someone else'));
   }
   return Promise.resolve();

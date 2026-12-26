@@ -19,6 +19,7 @@ describe('loadConfig', () => {
       jwtSecret: valid.JWT_SECRET,
       paymentWebhookSecret: valid.PAYMENT_WEBHOOK_SECRET,
       evalHooksEnabled: false,
+      dispatchRadiusKm: 5,
       admin: null,
     });
   });
@@ -48,6 +49,7 @@ describe('loadConfig', () => {
     ['JWT_SECRET', 'only-31-characters-long-secret-'],
     ['PAYMENT_WEBHOOK_SECRET', 'short'],
     ['EVAL_HOOKS_ENABLED', 'yes'],
+    ['DISPATCH_RADIUS_KM', '0'],
   ])('rejects %s=%s', (name, value) => {
     const load = () => loadConfig({ ...valid, [name]: value });
     expect(load).toThrow(ConfigError);

@@ -1,5 +1,6 @@
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
+import type { LocationStore } from '../modules/locations/location-store.js';
 import type { Database } from '../shared/db.js';
 import type { Logger } from '../shared/logger.js';
 import { connectRedis } from '../shared/redis.js';
@@ -12,12 +13,21 @@ export interface RunningWorker {
   close: () => Promise<void>;
 }
 
-export async function startWorker(
-  redisUrl: string,
-  db: Database,
-  redis: Redis,
-  log: Logger,
-): Promise<RunningWorker> {
+export interface WorkerDependencies {
+  redisUrl: string;
+  db: Database;
+  redis: Redis;
+  locations: LocationStore;
+  log: Logger;
+}
+
+export async function startWorker({
+  redisUrl,
+  db,
+  redis,
+  locations,
+  log,
+}: WorkerDependencies): Promise<RunningWorker> {
   // BullMQ uses blocking commands, so it gets its own connection.
   const connection = await connectRedis(redisUrl, log, { offlineQueue: true });
   const queue = new Queue(QUEUE_NAME, { connection });
@@ -47,6 +57,7 @@ export async function startWorker(
     async (job) => {
       if (job.name !== 'heartbeat') throw new Error(`Unknown job: ${job.name}`);
       await recordHeartbeat(db, redis);
+      await locations.removeSilentRiders();
     },
     { connection },
   );

@@ -12,6 +12,8 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { registerTokens } from './modules/auth/tokens.js';
 import { evalRoutes } from './modules/eval/eval.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
+import type { LocationStore } from './modules/locations/location-store.js';
+import { locationRoutes } from './modules/locations/locations.routes.js';
 import { orderRoutes } from './modules/orders/orders.routes.js';
 import { paymentRoutes } from './modules/payments/payments.routes.js';
 import type { Config } from './shared/config.js';
@@ -41,13 +43,14 @@ export interface AppDependencies {
   config: Pick<Config, 'jwtSecret' | 'paymentWebhookSecret' | 'evalHooksEnabled'>;
   db: Database;
   redis: Redis;
+  locations: LocationStore;
   /** Folder of the built frontend. Left out when only the API should be served. */
   webRoot?: string;
 }
 
 export async function registerRoutes(
   app: FastifyInstance,
-  { config, db, redis, webRoot }: AppDependencies,
+  { config, db, redis, locations, webRoot }: AppDependencies,
 ): Promise<void> {
   // Swagger only sees routes that are registered after it.
   await app.register(swagger, {
@@ -61,6 +64,7 @@ export async function registerRoutes(
       tags: [
         { name: 'auth', description: 'Accounts and tokens' },
         { name: 'orders', description: 'Placing orders and moving them along' },
+        { name: 'riders', description: 'Rider positions and online status' },
         { name: 'payments', description: 'Signed events from the payment provider' },
         { name: 'eval', description: 'Test hooks, present only when switched on' },
         { name: 'system', description: 'Service status' },
@@ -77,6 +81,7 @@ export async function registerRoutes(
   await app.register(healthRoutes(db, redis));
   await app.register(authRoutes(db));
   await app.register(orderRoutes(db));
+  await app.register(locationRoutes(db, locations));
   await app.register(paymentRoutes(db, config.paymentWebhookSecret));
   if (config.evalHooksEnabled) await app.register(evalRoutes(db));
 

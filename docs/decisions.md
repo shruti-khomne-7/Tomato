@@ -61,7 +61,7 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 
 - **Customers send item prices.** The brief has no menu, and the eval hook returns restaurants without one. The server still works out the total, and the payment must match it. A real product would look prices up from a menu.
 - **Money is rupees in the API and whole paise in the database.** Sums in paise are exact. Sums of decimals are not.
-- **A repeated request is compared by its whole content, whatever the order of its JSON keys.** Extra fields count too, because a changed note is a changed request.
+- **A repeated request is compared by its whole content, whatever the order of its JSON keys.** Unknown fields never affect the order, but they count here, because any changed body must be a 409.
 - **403 before 409.** Setting a status your role can never set is 403. Setting one at the wrong moment is 409.
 - **Every order is promised within 40 minutes.** Delay reasons (Step 7) are measured against this.
 
@@ -70,3 +70,13 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 - **A refused event is not recorded.** The answer to a wrong amount stays 409 however often it is sent, and the provider can still send the right amount under the same ID.
 - **A second payment event for a paid order is recorded as ignored,** with 200, so the provider stops sending it.
 - **The event is inserted before the order is locked.** Of two identical events, the second waits on the event's primary key, then finds nothing to do.
+
+## Rider locations
+
+- **Four Redis writes per ping, in one MULTI:** the position for searching, the last-seen time, a last-known record, and a message for live tracking. Nobody can see a new position with an old time.
+- **Silent riders are removed inside the search itself.** One script removes them and then searches, so the closest N results are N online riders. Asking for the closest 10 and filtering afterwards could return nobody when 10 silent riders are nearer.
+- **The worker also removes silent riders every 10 seconds,** so the index stays small when nobody searches. Correctness does not depend on it.
+- **The server's clock is used, not the rider's phone.** A phone with the wrong time could otherwise look online for ever.
+- **Exactly 60 seconds of silence is offline.**
+- **The last known position is kept for 24 hours** and is never used for dispatch.
+- **How writes scale:** each ping replaces the last one, so Redis holds one entry per rider however many pings arrive. The app's CPU runs out first, at about 6,000 pings per second on one core, with Redis at about 13% of a core. Pings share no state inside the app, so more instances would raise the limit.

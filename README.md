@@ -4,7 +4,7 @@ Order dispatch and live rider tracking for a food delivery service. **Live:** ht
 
 The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the design choices are in [docs/decisions.md](docs/decisions.md).
 
-Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles, orders and payments. Rider locations, dispatch and tracking come next.
+Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles, orders and payments, and rider locations. Dispatch and tracking come next.
 
 ## Run it
 
@@ -84,7 +84,7 @@ With `EVAL_HOOKS_ENABLED=true`, `POST /api/eval/actors` creates test users and r
 }
 ```
 
-Prices are in rupees. The server works out `total`. `delivery` is optional and defaults to the restaurant's location.
+Prices are in rupees. The server works out `total`. `quantity` defaults to 1, and unknown fields have no effect. `delivery` is optional and defaults to the restaurant's location.
 
 Sending the same request again with the same key returns the original order with 200 instead of 201. A different request with that key is a 409.
 
@@ -108,6 +108,17 @@ Sending the same request again with the same key returns the original order with
 | Wrong amount | 409, and nothing is recorded |
 | For a cancelled order | 200. The payment is recorded and the order stays cancelled |
 
+## Rider locations
+
+| Endpoint | Who | What it does |
+|---|---|---|
+| `POST /api/riders/:id/location` | That rider | Sends `{"lat", "lng"}`, every 5 seconds |
+| `GET /api/riders/:id` | That rider, admin | Shows online or offline, last seen and position |
+
+A rider is offline after 60 seconds without a ping, and online again with the next one. Pings go to Redis only.
+
+With the app limited to 1 CPU and 512 MB, 100 riders pinging every 5 seconds used about 4% of the CPU. The most it handled was about 6,000 pings per second.
+
 ## Test the live server
 
 From Windows PowerShell:
@@ -115,6 +126,8 @@ From Windows PowerShell:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
 ```
+
+Add `-WaitForOffline` to also watch a silent rider go offline, which takes a minute longer.
 
 It stops with "deploy not finished" if the server does not have the newest routes yet.
 

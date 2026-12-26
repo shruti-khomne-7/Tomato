@@ -1,13 +1,16 @@
-# Tests the order and payment flow against a running server.
+# Tests orders, payments and rider locations against a running server.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1 -BaseUrl http://localhost:3000 -Secret local-dev-webhook-secret
+#
+# Add -WaitForOffline to also check that a silent rider goes offline. It takes 61 seconds longer.
 #
 # The server needs EVAL_HOOKS_ENABLED=true. It creates a few test users and orders.
 # The default secret is the public test value from docs/BRIEF.md.
 param(
   [string]$BaseUrl = 'https://tomato-production-ad893690.up.railway.app',
-  [string]$Secret = 'whsec_aiopen_r2_test'
+  [string]$Secret = 'whsec_aiopen_r2_test',
+  [switch]$WaitForOffline
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,6 +62,11 @@ function Pay($OrderId, $Amount, $EventId, $SigningSecret = $Secret, $AgeSeconds 
   return Send 'POST' '/api/payments/webhook' $null $json @{ 'X-Signature' = "t=$time,v1=$hex" }
 }
 
+function Ping($RiderId, $Actor, $Lat = 18.5204) {
+  $json = '{"lat":' + ([double]$Lat).ToString([Globalization.CultureInfo]::InvariantCulture) + ',"lng":73.8567}'
+  return Send 'POST' "/api/riders/$RiderId/location" $Actor.token $json
+}
+
 function Check($Name, $Expected, $Actual) {
   if ("$Expected" -eq "$Actual") {
     $script:passed++
@@ -72,7 +80,7 @@ function Check($Name, $Expected, $Actual) {
 function NewId { return [guid]::NewGuid().ToString() }
 
 # The newest routes this script needs. Add to this list when a step adds routes.
-$newestRoutes = @('/api/orders', '/api/orders/{id}', '/api/orders/{id}/status', '/api/payments/webhook')
+$newestRoutes = @('/api/orders/{id}/status', '/api/payments/webhook', '/api/riders/{id}', '/api/riders/{id}/location')
 
 Write-Host "Testing $BaseUrl"
 
@@ -87,13 +95,13 @@ if ($missing.Count -gt 0) {
 }
 Check 'health is ok' 'ok' (Send 'GET' '/health').Body.status
 
-$near = '{"riders":1,"restaurants":2,"customers":2,"near":{"lat":18.52,"lng":73.85},"rider_capacity":2}'
+$near = '{"riders":2,"restaurants":2,"customers":2,"near":{"lat":18.52,"lng":73.85},"rider_capacity":2}'
 $made = Send 'POST' '/api/eval/actors' $null $near
 Check 'eval actors are created' 201 $made.Status
 if ($made.Status -ne 201) { Write-Host 'Cannot go on without actors.'; exit 1 }
 $customer, $otherCustomer = $made.Body.customers
 $restaurant, $otherRestaurant = $made.Body.restaurants
-$rider = @($made.Body.riders)[0]
+$rider, $otherRider = $made.Body.riders
 
 Write-Host "`nPlacing an order"
 $key = NewId
@@ -141,6 +149,28 @@ Check 'the late payment is recorded' 'applied' (Pay $late 209 (NewId)).Body.resu
 $order = (Send 'GET' "/api/orders/$late" $customer.token).Body
 Check 'the order stays CANCELLED' 'CANCELLED' $order.status
 Check 'and shows as paid' $true $order.paid
+
+Write-Host "`nRider locations"
+$riderPath = "/api/riders/$($rider.id)"
+Check 'a new rider is offline' $false (Send 'GET' $riderPath $rider.token).Body.online
+Check 'a ping is 200' 200 (Ping $rider.id $rider).Status
+$seen = (Send 'GET' $riderPath $rider.token).Body
+Check 'the rider is now online' $true $seen.online
+Check 'at the latitude just sent' 18.5204 $seen.position.lat
+Check 'and has a last-seen time' $true ([bool]$seen.last_seen_at)
+Check 'a second ping moves the rider' 18.53 (Ping $rider.id $rider 18.53).Body.position.lat
+Check 'another rider cannot send a ping for them' 403 (Ping $rider.id $otherRider).Status
+Check 'another rider cannot see them' 403 (Send 'GET' $riderPath $otherRider.token).Status
+Check 'a customer cannot send a ping' 403 (Ping $rider.id $customer).Status
+Check 'a latitude of 91 is 400' 400 (Ping $rider.id $rider 91).Status
+if ($WaitForOffline) {
+  Write-Host '  Waiting 61 seconds without a ping...'
+  Start-Sleep -Seconds 61
+  $silent = (Send 'GET' $riderPath $rider.token).Body
+  Check 'the silent rider is offline' $false $silent.online
+  Check 'their last position is kept' 18.53 $silent.position.lat
+  Check 'one ping brings them back' $true (Ping $rider.id $rider).Body.online
+}
 
 Write-Host "`n$($script:passed) passed, $($script:failed) failed"
 Write-Host 'PICKED_UP and DELIVERED need an assigned rider, which arrives with dispatch in Step 5.'
