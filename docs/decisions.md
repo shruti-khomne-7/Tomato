@@ -55,6 +55,8 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 - **One app instance.** The locks and constraints would still be correct with more. The plan just does not have room.
 - **At most 5 Postgres connections.** Transactions are short, and every connection costs Postgres memory.
 - **Redis may start empty.** The Free plan has one storage volume, and Postgres needs it. Nothing in Redis is the only copy of an order, offer or payment.
+- **Redis memory stays small.** Five contest runs in a row took it from 1.7 MB to 2.9 MB, and it had almost stopped growing by the third. Finished jobs are deleted, silent riders leave the index after 60 seconds, and last known positions and rate limits expire. BullMQ keeps its latest 10,000 or so events.
+- **The disk use of Redis is not its memory.** With `appendonly yes`, Redis logs every write: about 4 MB per contest run and 5 MB per idle hour. At 64 MB it rewrites that log to the size of the real data, measured at 0.3 MB, and starts again. So 50 MB on disk is normal.
 - **The worker checks Postgres and Redis every 10 seconds.** Free services sleep after a few minutes without outbound traffic, and databases sleep too. This keeps all three awake, and is also the only idle work.
 
 ## Orders
