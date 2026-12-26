@@ -2,9 +2,59 @@
 
 Order dispatch and live rider tracking for a food delivery service. **Live:** https://tomato-production-ad893690.up.railway.app ([API docs](https://tomato-production-ad893690.up.railway.app/docs), [health](https://tomato-production-ad893690.up.railway.app/health))
 
-The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the design choices are in [docs/decisions.md](docs/decisions.md).
+When food is ready, the nearest free rider is offered the order within milliseconds. No order goes to two riders, no rider gets more than they can carry, and the customer watches the rider come closer with a live ETA.
 
-Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles, orders and payments, rider locations, dispatch, live tracking and support.
+The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the reasons behind the design are in [docs/decisions.md](docs/decisions.md).
+
+| Try it | How |
+|---|---|
+| Contest load against the live server | `npx tsx scripts/simulate.ts --contest --url https://tomato-production-ad893690.up.railway.app --secret whsec_aiopen_r2_test`, after `npm ci` |
+| Everything on your machine | [Run it](#run-it) |
+| Tests | [Check](#check) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  customer[Customer] -->|order, track| api
+  restaurant[Restaurant] -->|accept, ready| api
+  rider[Rider] -->|ping, accept offer| api
+  provider[Payment provider] -->|signed webhook| api
+
+  subgraph app[One Node.js process]
+    api[HTTP API]
+    gateway[Tracking gateway, SSE]
+    worker[Dispatch worker]
+  end
+
+  api -->|orders, payments, accepts| pg[(Postgres)]
+  api -->|dispatch job| queue[(Redis: BullMQ queue)]
+  api -->|pings| geo[(Redis: GEO positions)]
+  queue --> worker
+  worker -->|nearest riders| geo
+  worker -->|offers, under row locks| pg
+  api -.->|changes, over pub/sub| gateway
+  worker -.-> gateway
+  gateway -->|live position and ETA| customer
+```
+
+Postgres is the source of truth for orders, offers, payments and rider load. Redis is for speed: positions, the job queue and messages between the parts. Losing Redis loses no order.
+
+The API and the worker are separate modules that share only the database and Redis, so they could be deployed apart without changing their code.
+
+## The three hard questions
+
+**How is double assignment prevented?** In Postgres, in three layers:
+
+1. Offering and accepting are transactions that lock the order, then the offer, then the rider. Two workers looking at one order take turns, and the second sees what the first did.
+2. A partial unique index allows only one open or accepted offer per order, and a check constraint keeps a rider's load within capacity. Even buggy code could not store a violation.
+3. Accepting checks again, with the locks held, that the order has no rider and the rider has room. Open offers count as load, so parallel orders cannot overfill a rider.
+
+The queue is only a nudge to look at an order. Lost, late or repeated jobs do no harm, and a sweep every 3 seconds finds anything that was missed.
+
+**What happens when a rider accepts after the timeout?** They get a 409 with the code `OFFER_EXPIRED`, and nothing changes. The offer's `expires_at` is compared with the database clock inside the transaction, after the last lock is held. So it does not matter whether the timer job has run yet, or how long the accept waited for a lock.
+
+**How do location writes scale?** A ping never touches Postgres. It overwrites one entry per rider in a Redis GEO index, so memory depends on the number of riders, not of pings. One app process handled about 6,000 pings per second, where the brief's 100 riders send 20. Redis was then about 13% busy, and pings share no state inside the app, so more app instances raise the limit first. After that, riders can be split by city, because no search crosses one.
 
 ## Run it
 
@@ -130,6 +180,7 @@ When an order becomes `READY`, the nearest online rider within 5 km who has room
 
 - An offer lasts 30 seconds, then the order goes to the next rider. After everyone has been asked, it starts again.
 - With nobody free, the order waits. It is offered as soon as a delivery frees a place or a rider comes online.
+- **Batching:** a rider already collecting at the same restaurant gets the next order from there if the drop-offs are close and the detour is under 1 km. A nearer idle rider always goes first. `BATCHING_ENABLED=false` turns it off.
 - A late accept, a taken order or a full rider is a 409. Repeating a successful accept is a 200.
 
 ### Simulator
@@ -199,6 +250,7 @@ events.onmessage = ({ data }) => show(JSON.parse(data));
 - After `DELIVERED` or `CANCELLED` the stream closes. A browser that reconnects gets a 204 and stops.
 - Browsers cannot send headers with `EventSource`, so this route also takes `?token=`. The server never logs it, but URLs can stay in browser history, so prefer the header elsewhere.
 - `GET /api/orders/:id` shows the same position and ETA.
+- Railway ends every request after 15 minutes. A browser reconnects by itself after 3 seconds and starts with a fresh snapshot, so nothing is missed.
 
 With 300 streams and 100 riders pinging every 5 seconds, on 1 CPU and 512 MB, every update arrived. The median time from ping to viewer was 1 ms, the 99th percentile 5 ms, and peak memory 154 MB.
 
@@ -240,6 +292,17 @@ On Gemini's free tier, Google may use the text it receives to improve its produc
 | `RIDER_OFFLINE` | The rider has it, and has gone silent |
 | `RIDER_SLOW` | The delivery itself took too long |
 
+## Rate limits
+
+| What | Limit per minute |
+|---|---|
+| All requests of one signed-in user | 600 |
+| Support questions of one user | 30 |
+| Login attempts for one email | 10 |
+| Logins and registrations from one address | 60 |
+
+Above a limit the answer is 429, with a `Retry-After` header. The payment webhook, the eval hook and the users it creates are never limited, apart from their support questions.
+
 ## Test the live server
 
 From Windows PowerShell:
@@ -266,7 +329,7 @@ src/modules/    one folder per feature
 src/worker/     background jobs
 web/            React frontend
 tests/          tests
-scripts/        checks to run against a live server
+scripts/        simulator, database audit, live server checks
 ```
 
 Every error has the same shape, and every response has an `X-Request-Id` header that matches the logs:
