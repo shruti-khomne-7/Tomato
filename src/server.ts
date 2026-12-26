@@ -6,6 +6,8 @@ import { ensureAdmin } from './modules/auth/auth.service.js';
 import { DispatchQueue } from './modules/dispatch/dispatch-queue.js';
 import { Dispatcher } from './modules/dispatch/dispatcher.js';
 import { LocationStore } from './modules/locations/location-store.js';
+import { Assistant } from './modules/support/assistant.js';
+import { Gemini, type Llm } from './modules/support/llm.js';
 import { Tracking } from './modules/tracking/tracking.js';
 import type { Config } from './shared/config.js';
 import { createDatabase } from './shared/db.js';
@@ -21,7 +23,10 @@ export interface RunningServer {
 }
 
 /** Starts everything in dependency order. If any part fails, the parts already started are closed. */
-export async function startServer(config: Config): Promise<RunningServer> {
+export async function startServer(
+  config: Config,
+  llm: Llm | null = config.gemini && new Gemini(config.gemini.apiKey, config.gemini.model),
+): Promise<RunningServer> {
   const app = createApp(config.logLevel);
   const closers: (() => Promise<unknown>)[] = [];
 
@@ -87,6 +92,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
       locations,
       dispatch: dispatchQueue,
       tracking,
+      assistant: new Assistant(llm, app.log),
       ...(hasWebBuild && { webRoot: WEB_ROOT }),
     });
 

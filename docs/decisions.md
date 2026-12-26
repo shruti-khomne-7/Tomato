@@ -109,3 +109,18 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 - A rider with two orders is assumed to go to the nearest next stop, and to collect food before delivering it.
 - For a rider who has gone offline, it uses the last known position, and `online` is false.
 - **The promise is 40 minutes, or the first estimate plus 10 when that is longer,** so a distant order is not late from the start.
+
+## Support
+
+- **The LLM writes sentences. It is never the source of a fact.** The status, ETA and delay reason in the response are read from the database, whatever the answer says.
+- **Tools check ownership on every call,** using the caller from the verified token. The LLM can ask for any order ID, and gets "no such order" for one that is not the caller's.
+- **Every answer is checked before it is sent.** It must state the real status, and may not claim another one, name a number that is not in the facts, blame another cause, or promise anything. The check is strict on purpose: refusing a good answer costs nothing, because the template is correct too.
+- **It checks English only,** so an answer in another script is replaced by the template.
+- **The model is `gemini-3.5-flash-lite`,** which has a free tier, and `GEMINI_MODEL` changes it. After a "too many requests" answer, Gemini is left alone for a minute.
+- **8 seconds at most** for the whole exchange, then the template answers.
+
+## Delay reasons
+
+- An order is late when it arrived, or is expected to arrive, after its promised time.
+- Each stage has a normal length: payment 3 minutes, accepting 3, cooking 15, finding a rider 4, delivery 15. Together they are the 40 minutes a customer is promised.
+- **The reason is the stage that went furthest over,** not simply the current one. An order that a slow kitchen handed over late is still the kitchen's delay while the rider carries it.

@@ -5,6 +5,7 @@ import { createApp } from '../../src/app.js';
 import type { DispatchSignals } from '../../src/modules/dispatch/dispatch-queue.js';
 import { Dispatcher } from '../../src/modules/dispatch/dispatcher.js';
 import type { LocationStore } from '../../src/modules/locations/location-store.js';
+import { Assistant } from '../../src/modules/support/assistant.js';
 import { Tracking } from '../../src/modules/tracking/tracking.js';
 import { type Config, loadConfig } from '../../src/shared/config.js';
 import type { Database } from '../../src/shared/db.js';
@@ -35,6 +36,9 @@ export const noDispatch: DispatchSignals = {
   orderReady: () => undefined,
   riderAvailable: () => undefined,
 };
+
+/** Support without an LLM. */
+export const testAssistant = () => new Assistant(null, silentLog());
 
 /** Tracking for apps under test that never open a stream. */
 export const testTracking = (db: Database, redis: Redis, locations: LocationStore) =>

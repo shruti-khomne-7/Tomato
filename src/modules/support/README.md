@@ -1,3 +1,10 @@
 # support
 
-Order questions answered from real data, and delay reasons. Built in Step 7.
+Answers questions about orders from real data, and explains delays.
+
+- `delay.ts`: the rules for why an order is late. No AI.
+- `support-facts.ts`: reads the facts, and refuses orders that are not the caller's.
+- `assistant.ts`: lets the LLM look facts up with tools.
+- `answers.ts`: checks what it wrote, and has the template.
+- `llm.ts`: the Gemini client.
+- `late-orders.ts`: the report for ops.

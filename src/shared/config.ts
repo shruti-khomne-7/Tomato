@@ -18,6 +18,9 @@ const envSchema = z
       .transform((value) => value === 'true'),
     DISPATCH_RADIUS_KM: z.coerce.number().min(0.1).max(50).default(5),
     OFFER_SECONDS: z.coerce.number().int().min(1).max(600).default(30),
+    // Trimmed, because piping a value from a terminal often adds a line break.
+    GEMINI_API_KEY: z.string().trim().min(1).optional(),
+    GEMINI_MODEL: z.string().regex(/^[\w.-]+$/, 'must be a model name').default('gemini-3.5-flash-lite'),
     ADMIN_EMAIL: z.email('must be an email address').optional(),
     ADMIN_PASSWORD: z.string().min(12, 'must be at least 12 characters').max(128).optional(),
   })
@@ -39,6 +42,8 @@ export interface Config {
   dispatchRadiusKm: number;
   /** How long a rider has to accept an offer. */
   offerSeconds: number;
+  /** Null means support answers from its template only. */
+  gemini: { apiKey: string; model: string } | null;
   /** The admin account to create at startup, when one is configured. */
   admin: { email: string; password: string } | null;
 }
@@ -71,6 +76,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     evalHooksEnabled: values.EVAL_HOOKS_ENABLED,
     dispatchRadiusKm: values.DISPATCH_RADIUS_KM,
     offerSeconds: values.OFFER_SECONDS,
+    gemini:
+      values.GEMINI_API_KEY === undefined
+        ? null
+        : { apiKey: values.GEMINI_API_KEY, model: values.GEMINI_MODEL },
     admin:
       values.ADMIN_EMAIL !== undefined && values.ADMIN_PASSWORD !== undefined
         ? { email: values.ADMIN_EMAIL, password: values.ADMIN_PASSWORD }

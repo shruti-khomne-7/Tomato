@@ -16,7 +16,7 @@ import { migrate } from '../src/shared/migrate.js';
 import { connectRedis } from '../src/shared/redis.js';
 import { startWorker } from '../src/worker/worker.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './support/env.js';
-import { expectError, silentLog, testConfig, testDispatcher, testTracking } from './support/helpers.js';
+import { expectError, silentLog, testAssistant, testConfig, testDispatcher, testTracking } from './support/helpers.js';
 
 const RESTAURANT = { lat: 18.52, lng: 73.85 };
 /** A point this far north of the restaurant. One degree of latitude is 111.19 km. */
@@ -211,7 +211,7 @@ describe('rider endpoints', () => {
   let otherRider: string;
   beforeAll(async () => {
     app = createApp('silent');
-    await registerRoutes(app, { config: testConfig(), db, redis, locations: store, dispatch: signals, tracking: testTracking(db, redis, store) });
+    await registerRoutes(app, { config: testConfig(), db, redis, locations: store, dispatch: signals, tracking: testTracking(db, redis, store), assistant: testAssistant() });
     const ids = await createActors(db, {
       riders: 2,
       restaurants: 0,
@@ -317,7 +317,7 @@ describe('rider endpoints', () => {
       redis: broken,
       locations: brokenStore,
       dispatch: signals,
-      tracking: testTracking(db, broken, brokenStore),
+      tracking: testTracking(db, broken, brokenStore), assistant: testAssistant(),
     });
     const send = () =>
       appWithoutRedis.inject({
@@ -345,7 +345,7 @@ describe('rider endpoints', () => {
       redis,
       locations: store,
       dispatch: signals,
-      tracking: testTracking(noDatabase, redis, store),
+      tracking: testTracking(noDatabase, redis, store), assistant: testAssistant(),
     });
     const response = await appWithoutDatabase.inject({
       method: 'POST',

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import type { OpenOffer } from '../../src/modules/dispatch/offers.service.js';
 import { signPayload } from '../../src/modules/payments/signature.js';
 import type { Order, OrderStatus } from '../../src/modules/orders/orders.schema.js';
+import type { Llm } from '../../src/modules/support/llm.js';
 import { type RunningServer, startServer } from '../../src/server.js';
 import type { Config } from '../../src/shared/config.js';
 import { createDatabase, type Database } from '../../src/shared/db.js';
@@ -63,9 +64,9 @@ export class World {
   ) {}
 
   /** Starts with no riders online and no orders waiting, so dispatch sees only this test's data. */
-  static async start(changes: Partial<Config> = {}): Promise<World> {
+  static async start(changes: Partial<Config> = {}, llm: Llm | null = null): Promise<World> {
     await resetState();
-    const server = await startServer({ ...config, ...changes });
+    const server = await startServer({ ...config, ...changes }, llm);
     const db = createDatabase(TEST_DATABASE_URL, silentLog());
     const response = await server.app.inject({
       method: 'POST',

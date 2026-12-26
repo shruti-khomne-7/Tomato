@@ -21,6 +21,7 @@ describe('loadConfig', () => {
       evalHooksEnabled: false,
       dispatchRadiusKm: 5,
       offerSeconds: 30,
+      gemini: null,
       admin: null,
     });
   });
@@ -56,6 +57,16 @@ describe('loadConfig', () => {
     const load = () => loadConfig({ ...valid, [name]: value });
     expect(load).toThrow(ConfigError);
     expect(load).toThrow(name);
+  });
+
+  it('uses Gemini only when a key is set, and never prints the key', () => {
+    expect(loadConfig({ ...valid, GEMINI_API_KEY: 'g-key\r\n' }).gemini).toEqual({
+      apiKey: 'g-key',
+      model: 'gemini-3.5-flash-lite',
+    });
+    const load = () => loadConfig({ ...valid, GEMINI_API_KEY: 'g-key', GEMINI_MODEL: 'a/b?key' });
+    expect(load).toThrow('GEMINI_MODEL');
+    expect(load).not.toThrow('g-key');
   });
 
   it('treats empty text as not set', () => {

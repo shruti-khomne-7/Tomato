@@ -4,7 +4,7 @@ Order dispatch and live rider tracking for a food delivery service. **Live:** ht
 
 The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the design choices are in [docs/decisions.md](docs/decisions.md).
 
-Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles, orders and payments, rider locations, dispatch and live tracking.
+Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles, orders and payments, rider locations, dispatch, live tracking and support.
 
 ## Run it
 
@@ -184,6 +184,44 @@ events.onmessage = ({ data }) => show(JSON.parse(data));
 - `GET /api/orders/:id` shows the same position and ETA.
 
 With 300 streams and 100 riders pinging every 5 seconds, on 1 CPU and 512 MB, every update arrived. The median time from ping to viewer was 1 ms, the 99th percentile 5 ms, and peak memory 154 MB.
+
+## Support
+
+`POST /api/support/ask` answers questions such as "where is my order?" and "why is it late?".
+
+```json
+{ "question": "Why is it late?", "order_id": "0b8f6c1e-54c0-4c52-9d0b-6c1f1f6a2a11" }
+```
+
+`order_id` is optional and defaults to your latest order. `message` works as another name for `question`.
+
+```json
+{
+  "answer": "Your order is on the way. It should arrive in about 7 minutes. That is 12 minutes later than promised, because the kitchen needed longer than usual.",
+  "order_id": "0b8f6c1e-54c0-4c52-9d0b-6c1f1f6a2a11",
+  "status": "PICKED_UP",
+  "eta_minutes": 7,
+  "eta_at": "2026-12-26T09:06:55.000Z",
+  "delay_reason": "KITCHEN_SLOW",
+  "late_minutes": 12,
+  "source": "template"
+}
+```
+
+Everything except `answer` comes straight from the database. With a `GEMINI_API_KEY`, Gemini writes the answer after looking the facts up with tools (`"source": "ai"`). If its answer does not match the facts, or there is no key, a timeout or a rate limit, a template built from the same facts is sent (`"source": "template"`).
+
+On Gemini's free tier, Google may use the text it receives to improve its products. It gets the question, the order ID and the facts above, but no names, addresses or items.
+
+`GET /api/admin/late-orders` lists late orders for ops, with a count for each reason:
+
+| Reason | Meaning |
+|---|---|
+| `PAYMENT_PENDING` | Not paid yet |
+| `RESTAURANT_SLOW_TO_ACCEPT` | Paid, but accepted late or not at all |
+| `KITCHEN_SLOW` | Cooking took too long |
+| `NO_RIDER_FOUND` | Ready, but no rider took it in time |
+| `RIDER_OFFLINE` | The rider has it, and has gone silent |
+| `RIDER_SLOW` | The delivery itself took too long |
 
 ## Test the live server
 

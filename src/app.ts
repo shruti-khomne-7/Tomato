@@ -18,6 +18,8 @@ import type { LocationStore } from './modules/locations/location-store.js';
 import { locationRoutes } from './modules/locations/locations.routes.js';
 import { orderRoutes } from './modules/orders/orders.routes.js';
 import { paymentRoutes } from './modules/payments/payments.routes.js';
+import type { Assistant } from './modules/support/assistant.js';
+import { supportRoutes } from './modules/support/support.routes.js';
 import type { Tracking } from './modules/tracking/tracking.js';
 import { trackingRoutes } from './modules/tracking/tracking.routes.js';
 import type { Config } from './shared/config.js';
@@ -64,13 +66,14 @@ export interface AppDependencies {
   locations: LocationStore;
   dispatch: DispatchSignals;
   tracking: Tracking;
+  assistant: Assistant;
   /** Folder of the built frontend. Left out when only the API should be served. */
   webRoot?: string;
 }
 
 export async function registerRoutes(
   app: FastifyInstance,
-  { config, db, redis, locations, dispatch, tracking, webRoot }: AppDependencies,
+  { config, db, redis, locations, dispatch, tracking, assistant, webRoot }: AppDependencies,
 ): Promise<void> {
   // Swagger only sees routes that are registered after it.
   await app.register(swagger, {
@@ -86,6 +89,7 @@ export async function registerRoutes(
         { name: 'orders', description: 'Placing orders and moving them along' },
         { name: 'riders', description: 'Rider positions, offers and accepting them' },
         { name: 'payments', description: 'Signed events from the payment provider' },
+        { name: 'support', description: 'Questions about orders, and late orders' },
         { name: 'eval', description: 'Test hooks, present only when switched on' },
         { name: 'system', description: 'Service status' },
       ],
@@ -104,6 +108,7 @@ export async function registerRoutes(
   await app.register(trackingRoutes(db, tracking));
   await app.register(locationRoutes(db, locations, dispatch));
   await app.register(dispatchRoutes(db, tracking));
+  await app.register(supportRoutes(db, locations, assistant));
   await app.register(paymentRoutes(db, config.paymentWebhookSecret));
   if (config.evalHooksEnabled) await app.register(evalRoutes(db));
 
