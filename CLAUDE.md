@@ -110,7 +110,7 @@ Railway free or trial plan. I will not pay for anything: never suggest a paid se
 ## Steps
 
 - [x] 1 Setup: skeleton, schema, Docker, `/docs`, base frontend layout, first deploy
-- [ ] 2 Auth: JWT roles, error format, eval actors
+- [x] 2 Auth: JWT roles, error format, eval actors
 - [ ] 3 Orders and payments
 - [ ] 4 Rider locations
 - [ ] 5 Dispatch and race tests

@@ -1,8 +1,10 @@
 # Tomato Live
 
-Order dispatch and live rider tracking for a food delivery service. The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the design choices are in [docs/decisions.md](docs/decisions.md).
+Order dispatch and live rider tracking for a food delivery service. **Live:** https://tomato-production-ad893690.up.railway.app ([API docs](https://tomato-production-ad893690.up.railway.app/docs), [health](https://tomato-production-ad893690.up.railway.app/health))
 
-Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles. Orders, dispatch and tracking come next.
+The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the design choices are in [docs/decisions.md](docs/decisions.md).
+
+Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles, orders and payments. Rider locations, dispatch and tracking come next.
 
 ## Run it
 
@@ -66,6 +68,54 @@ With `EVAL_HOOKS_ENABLED=true`, `POST /api/eval/actors` creates test users and r
 { "riders": 2, "restaurants": 1, "customers": 1, "near": { "lat": 12.97, "lng": 77.59 }, "rider_capacity": 2 }
 ```
 
+## Orders
+
+| Endpoint | Who | What it does |
+|---|---|---|
+| `POST /api/orders` | Customer | Places an order. Needs an `Idempotency-Key` header |
+| `GET /api/orders/:id` | People on the order, admin | Reads it |
+| `POST /api/orders/:id/status` | See below | Moves it to its next status |
+
+```json
+{
+  "restaurant_id": "7817a3d6-2dd8-4030-982e-6277e805d7fc",
+  "items": [{ "name": "Masala dosa", "quantity": 2, "price": 89.5 }],
+  "delivery": { "lat": 18.53, "lng": 73.85 }
+}
+```
+
+Prices are in rupees. The server works out `total`. `delivery` is optional and defaults to the restaurant's location.
+
+Sending the same request again with the same key returns the original order with 200 instead of 201. A different request with that key is a 409.
+
+| Step | Who may take it |
+|---|---|
+| `PLACED` → `ACCEPTED` | The restaurant, once the order is paid |
+| `ACCEPTED` → `READY` | The restaurant |
+| `READY` → `PICKED_UP` → `DELIVERED` | The assigned rider |
+| `PLACED` → `CANCELLED` | The customer |
+| `PLACED`, `ACCEPTED` or `READY` → `CANCELLED` | The restaurant or an admin |
+
+## Payments
+
+`POST /api/payments/webhook` takes the provider's signed event. The signature covers the exact bytes of the body, and expires after 5 minutes.
+
+| Event | Answer |
+|---|---|
+| Good | 200, and the order is marked paid. Its status does not change |
+| Repeated event ID | 200, and nothing changes |
+| Bad signature or old timestamp | 401 |
+| Wrong amount | 409, and nothing is recorded |
+| For a cancelled order | 200. The payment is recorded and the order stays cancelled |
+
+## Test the live server
+
+From Windows PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
+```
+
 ## How it fits together
 
 One process runs the HTTP API and the BullMQ worker. Postgres is the source of truth. Redis holds rider positions and the job queue.
@@ -80,6 +130,7 @@ src/modules/    one folder per feature
 src/worker/     background jobs
 web/            React frontend
 tests/          tests
+scripts/        checks to run against a live server
 ```
 
 Every error has the same shape, and every response has an `X-Request-Id` header that matches the logs:

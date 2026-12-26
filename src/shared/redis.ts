@@ -28,3 +28,22 @@ export async function connectRedis(
   }
   return redis;
 }
+
+/**
+ * BullMQ keeps jobs in Redis. Any policy other than noeviction may delete them when memory runs
+ * out. The app still starts, because orders are safe in Postgres, but the log says what to fix.
+ */
+export async function checkEvictionPolicy(redis: Redis, log: Logger): Promise<void> {
+  // INFO works on hosted Redis services that block CONFIG.
+  const info = await redis.info('memory');
+  const policy = /^maxmemory_policy:(\S+)/m.exec(info)?.[1] ?? 'unknown';
+  if (policy === 'noeviction') {
+    log.info({ policy }, 'redis eviction policy is correct');
+  } else {
+    log.error(
+      { policy },
+      'Redis maxmemory-policy must be noeviction, or queued jobs can be lost. ' +
+        'Start Redis with --maxmemory-policy noeviction',
+    );
+  }
+}

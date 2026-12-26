@@ -12,6 +12,8 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { registerTokens } from './modules/auth/tokens.js';
 import { evalRoutes } from './modules/eval/eval.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
+import { orderRoutes } from './modules/orders/orders.routes.js';
+import { paymentRoutes } from './modules/payments/payments.routes.js';
 import type { Config } from './shared/config.js';
 import type { Database } from './shared/db.js';
 import { handleError, registerErrorHandling } from './shared/errors.js';
@@ -36,7 +38,7 @@ export function createApp(logLevel: Config['logLevel']): FastifyInstance {
 }
 
 export interface AppDependencies {
-  config: Pick<Config, 'jwtSecret' | 'evalHooksEnabled'>;
+  config: Pick<Config, 'jwtSecret' | 'paymentWebhookSecret' | 'evalHooksEnabled'>;
   db: Database;
   redis: Redis;
   /** Folder of the built frontend. Left out when only the API should be served. */
@@ -58,6 +60,8 @@ export async function registerRoutes(
       },
       tags: [
         { name: 'auth', description: 'Accounts and tokens' },
+        { name: 'orders', description: 'Placing orders and moving them along' },
+        { name: 'payments', description: 'Signed events from the payment provider' },
         { name: 'eval', description: 'Test hooks, present only when switched on' },
         { name: 'system', description: 'Service status' },
       ],
@@ -72,6 +76,8 @@ export async function registerRoutes(
   await registerTokens(app, config.jwtSecret);
   await app.register(healthRoutes(db, redis));
   await app.register(authRoutes(db));
+  await app.register(orderRoutes(db));
+  await app.register(paymentRoutes(db, config.paymentWebhookSecret));
   if (config.evalHooksEnabled) await app.register(evalRoutes(db));
 
   if (webRoot !== undefined) {

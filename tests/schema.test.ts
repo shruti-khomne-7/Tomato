@@ -103,7 +103,7 @@ describe('constraints', () => {
       Object.values(row),
     );
   }
-  const updateOrder = (change: string) => tx.query(`UPDATE orders SET ${change}`);
+  const updateOrder = (change: string) => tx.query(`UPDATE orders SET ${change} WHERE id = '${ORDER}'`);
   const addOffer = (rider: string, status = 'PENDING') =>
     tx.query(
       `INSERT INTO offers (order_id, rider_id, status, expires_at, resolved_at)
@@ -140,7 +140,7 @@ describe('constraints', () => {
     });
 
     it.each([3, -1])('refuses a load of %i for a capacity of 2', async (load) => {
-      await expect(tx.query('UPDATE riders SET active_orders = $1', [load])).rejects.toEqual(
+      await expect(tx.query('UPDATE riders SET active_orders = $1 WHERE id = $2', [load, RIDER])).rejects.toEqual(
         violates('riders_load_within_capacity'),
       );
     });
@@ -252,7 +252,8 @@ describe('constraints', () => {
       await updateOrder('paid_at = now()');
       await updateOrder(`status = 'CANCELLED'`);
       const { rows } = await tx.query(
-        `SELECT o.status, p.amount_paise FROM orders o JOIN payments p ON p.order_id = o.id`,
+        `SELECT o.status, p.amount_paise FROM orders o JOIN payments p ON p.order_id = o.id
+         WHERE o.id = '${ORDER}'`,
       );
       expect(rows).toEqual([{ status: 'CANCELLED', amount_paise: 24_900 }]);
     });
@@ -261,7 +262,10 @@ describe('constraints', () => {
       await updateOrder(`status = 'CANCELLED'`);
       await addPayment(24_900);
       await updateOrder('paid_at = now()');
-      const { rows } = await tx.query('SELECT status, paid_at IS NOT NULL AS paid FROM orders');
+      const { rows } = await tx.query(
+        'SELECT status, paid_at IS NOT NULL AS paid FROM orders WHERE id = $1',
+        [ORDER],
+      );
       expect(rows).toEqual([{ status: 'CANCELLED', paid: true }]);
     });
   });

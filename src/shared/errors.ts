@@ -1,5 +1,6 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
+import pg from 'pg';
 import { z } from 'zod';
 
 export const errorResponseSchema = z
@@ -38,6 +39,9 @@ const FRAMEWORK_CODES: Readonly<Record<number, string>> = {
   415: 'UNSUPPORTED_MEDIA_TYPE',
 };
 
+/** Postgres text cannot hold a zero character, which JSON allows as \u0000. */
+const UNSTORABLE_TEXT = ['22021', '22P05'];
+
 function toAppError(error: FastifyError | AppError): AppError | undefined {
   if (error instanceof AppError) return error;
 
@@ -47,6 +51,10 @@ function toAppError(error: FastifyError | AppError): AppError | undefined {
       message: issue.message ?? 'is invalid',
     }));
     return new AppError(400, 'VALIDATION_ERROR', 'The request is not valid', details);
+  }
+
+  if (error instanceof pg.DatabaseError && UNSTORABLE_TEXT.includes(error.code)) {
+    return new AppError(400, 'VALIDATION_ERROR', 'The request has text that cannot be stored');
   }
 
   const status = error.statusCode;

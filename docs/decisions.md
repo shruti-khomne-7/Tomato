@@ -56,3 +56,17 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 - **At most 5 Postgres connections.** Transactions are short, and every connection costs Postgres memory.
 - **Redis may start empty.** The Free plan has one storage volume, and Postgres needs it. Nothing in Redis is the only copy of an order, offer or payment.
 - **The worker checks Postgres and Redis every 10 seconds.** Free services sleep after a few minutes without outbound traffic, and databases sleep too. This keeps all three awake, and is also the only idle work.
+
+## Orders
+
+- **Customers send item prices.** The brief has no menu, and the eval hook returns restaurants without one. The server still works out the total, and the payment must match it. A real product would look prices up from a menu.
+- **Money is rupees in the API and whole paise in the database.** Sums in paise are exact. Sums of decimals are not.
+- **A repeated request is compared by its whole content, whatever the order of its JSON keys.** Extra fields count too, because a changed note is a changed request.
+- **403 before 409.** Setting a status your role can never set is 403. Setting one at the wrong moment is 409.
+- **Every order is promised within 40 minutes.** Delay reasons (Step 7) are measured against this.
+
+## Payment webhook
+
+- **A refused event is not recorded.** The answer to a wrong amount stays 409 however often it is sent, and the provider can still send the right amount under the same ID.
+- **A second payment event for a paid order is recorded as ignored,** with 200, so the provider stops sending it.
+- **The event is inserted before the order is locked.** Of two identical events, the second waits on the event's primary key, then finds nothing to do.

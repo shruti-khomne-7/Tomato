@@ -6,7 +6,7 @@ import { ensureAdmin } from './modules/auth/auth.service.js';
 import type { Config } from './shared/config.js';
 import { createDatabase } from './shared/db.js';
 import { migrate } from './shared/migrate.js';
-import { connectRedis } from './shared/redis.js';
+import { checkEvictionPolicy, connectRedis } from './shared/redis.js';
 import { startWorker } from './worker/worker.js';
 
 const WEB_ROOT = fileURLToPath(new URL('../dist/web/', import.meta.url));
@@ -40,6 +40,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
 
     const redis = await connectRedis(config.redisUrl, app.log, { offlineQueue: false });
     closers.push(() => redis.quit());
+    await checkEvictionPolicy(redis, app.log);
 
     const worker = await startWorker(config.redisUrl, db, redis, app.log);
     closers.push(worker.close);

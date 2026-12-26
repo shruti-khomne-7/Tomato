@@ -4,7 +4,7 @@ import { createApp, registerRoutes } from '../src/app.js';
 import type { HealthReport } from '../src/modules/health/health.schema.js';
 import { type RunningServer, startServer } from '../src/server.js';
 import { createDatabase, type Database } from '../src/shared/db.js';
-import { connectRedis } from '../src/shared/redis.js';
+import { checkEvictionPolicy, connectRedis } from '../src/shared/redis.js';
 import { startWorker } from '../src/worker/worker.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './support/env.js';
 import { silentLog, testConfig } from './support/helpers.js';
@@ -40,6 +40,28 @@ describe('running server', () => {
     }>();
     expect(document.openapi).toBe('3.1.0');
     expect(Object.keys(document.paths['/health']?.get?.responses ?? {})).toEqual(['200', '503']);
+  });
+
+  it('shows examples for placing, moving and paying for an order', async () => {
+    interface Media {
+      content: { 'application/json': { example?: unknown; examples?: object } };
+    }
+    const { paths } = (await server.app.inject('/docs/json')).json<{
+      paths: Record<string, { post: { requestBody: Media; responses: Record<string, Media> } }>;
+    }>();
+    const place = paths['/api/orders']?.post;
+    const full = place?.requestBody.content['application/json'].examples;
+    expect(Object.keys(full ?? {})).toHaveLength(2);
+    expect(place?.responses['201']?.content['application/json'].example).toMatchObject({
+      status: 'PLACED',
+      total: 209,
+    });
+    expect(
+      paths['/api/orders/{id}/status']?.post.requestBody.content['application/json'].example,
+    ).toEqual({ status: 'ACCEPTED' });
+    expect(
+      paths['/api/payments/webhook']?.post.requestBody.content['application/json'].example,
+    ).toMatchObject({ type: 'payment.succeeded', data: { amount: 209 } });
   });
 });
 
@@ -94,6 +116,28 @@ describe('/health when something is down', () => {
     });
     expect(response.statusCode).toBe(503);
     expect(performance.now() - startedAt).toBeLessThan(2_500);
+  });
+});
+
+describe('redis eviction policy', () => {
+  it('is reported as an error unless it is noeviction', async () => {
+    const log = silentLog();
+    const error = vi.spyOn(log, 'error');
+    const redis = await connectRedis(TEST_REDIS_URL, log, { offlineQueue: false });
+    try {
+      await checkEvictionPolicy(redis, log);
+      expect(error).not.toHaveBeenCalled();
+
+      await redis.config('SET', 'maxmemory-policy', 'allkeys-lru');
+      await checkEvictionPolicy(redis, log);
+      expect(error).toHaveBeenCalledWith(
+        { policy: 'allkeys-lru' },
+        expect.stringContaining('must be noeviction'),
+      );
+    } finally {
+      await redis.config('SET', 'maxmemory-policy', 'noeviction');
+      await redis.quit();
+    }
   });
 });
 
