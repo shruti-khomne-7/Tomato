@@ -1,3 +1,3 @@
 # auth
 
-JWT login, roles and route guards. Built in Step 2.
+Accounts, password login, tokens, and the guards that other modules put on their routes.

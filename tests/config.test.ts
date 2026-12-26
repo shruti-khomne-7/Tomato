@@ -4,6 +4,7 @@ import { ConfigError, loadConfig } from '../src/shared/config.js';
 const valid = {
   DATABASE_URL: 'postgres://user:db-password@localhost:5432/tomato',
   REDIS_URL: 'redis://localhost:6379',
+  JWT_SECRET: 'a-long-enough-secret-for-signing-tokens',
   PAYMENT_WEBHOOK_SECRET: 'a-long-enough-secret',
 };
 
@@ -15,8 +16,10 @@ describe('loadConfig', () => {
       logLevel: 'info',
       databaseUrl: valid.DATABASE_URL,
       redisUrl: valid.REDIS_URL,
+      jwtSecret: valid.JWT_SECRET,
       paymentWebhookSecret: valid.PAYMENT_WEBHOOK_SECRET,
       evalHooksEnabled: false,
+      admin: null,
     });
   });
 
@@ -32,7 +35,7 @@ describe('loadConfig', () => {
 
   it('reports every missing variable at once', () => {
     expect(() => loadConfig({})).toThrow(
-      /DATABASE_URL.*\n.*REDIS_URL.*\n.*PAYMENT_WEBHOOK_SECRET/,
+      /DATABASE_URL.*\n.*REDIS_URL.*\n.*JWT_SECRET.*\n.*PAYMENT_WEBHOOK_SECRET/,
     );
   });
 
@@ -42,12 +45,30 @@ describe('loadConfig', () => {
     ['LOG_LEVEL', 'loud'],
     ['DATABASE_URL', 'mysql://localhost/tomato'],
     ['REDIS_URL', 'localhost:6379'],
+    ['JWT_SECRET', 'only-31-characters-long-secret-'],
     ['PAYMENT_WEBHOOK_SECRET', 'short'],
     ['EVAL_HOOKS_ENABLED', 'yes'],
   ])('rejects %s=%s', (name, value) => {
     const load = () => loadConfig({ ...valid, [name]: value });
     expect(load).toThrow(ConfigError);
     expect(load).toThrow(name);
+  });
+
+  it('treats empty text as not set', () => {
+    const config = loadConfig({ ...valid, PORT: '', ADMIN_EMAIL: '', ADMIN_PASSWORD: '' });
+    expect(config).toMatchObject({ port: 3000, admin: null });
+    expect(() => loadConfig({ ...valid, JWT_SECRET: '' })).toThrow('JWT_SECRET: is required');
+  });
+
+  it('needs the admin email and password together', () => {
+    const email = 'admin@example.com';
+    const password = 'a-long-password';
+    expect(loadConfig({ ...valid, ADMIN_EMAIL: email, ADMIN_PASSWORD: password }).admin).toEqual({
+      email,
+      password,
+    });
+    expect(() => loadConfig({ ...valid, ADMIN_EMAIL: email })).toThrow('ADMIN_PASSWORD');
+    expect(() => loadConfig({ ...valid, ADMIN_PASSWORD: password })).toThrow('ADMIN_EMAIL');
   });
 
   it('never prints a secret', () => {

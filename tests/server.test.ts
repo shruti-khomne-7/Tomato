@@ -3,23 +3,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { createApp, registerRoutes } from '../src/app.js';
 import type { HealthReport } from '../src/modules/health/health.schema.js';
 import { type RunningServer, startServer } from '../src/server.js';
-import { loadConfig } from '../src/shared/config.js';
 import { createDatabase } from '../src/shared/db.js';
 import { connectRedis } from '../src/shared/redis.js';
 import { startWorker } from '../src/worker/worker.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './support/env.js';
-import { silentLog } from './support/helpers.js';
+import { silentLog, testConfig } from './support/helpers.js';
 
-const config = {
-  ...loadConfig({
-    DATABASE_URL: TEST_DATABASE_URL,
-    REDIS_URL: TEST_REDIS_URL,
-    PAYMENT_WEBHOOK_SECRET: 'test-webhook-secret',
-    LOG_LEVEL: 'silent',
-    HOST: '127.0.0.1',
-  }),
-  port: 0, // any free port
-};
+const config = testConfig();
 
 describe('running server', () => {
   let server: RunningServer;
@@ -65,7 +55,7 @@ describe('/health when something is down', () => {
     const redis = await connectRedis(TEST_REDIS_URL, log, { offlineQueue: false });
     breakRedis(redis);
     const app = createApp('silent');
-    await registerRoutes(app, { db, redis });
+    await registerRoutes(app, { config, db, redis });
     cleanUps.push(
       () => app.close(),
       () => db.end(),

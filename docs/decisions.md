@@ -35,3 +35,17 @@ If Redis restarts:
 | Payment arrives after cancellation | The event and payment are recorded and `paid_at` is set. Status stays `CANCELLED`. The webhook answers 200, so the provider stops retrying |
 
 In both cases a cancelled order with a payment row means a refund is owed. The brief has no refund flow, so nothing is refunded automatically.
+
+## Accounts and tokens
+
+- **Tokens hold the user ID and role, and are not looked up on each request.** Rider pings arrive every few seconds, so this saves a query each time. The cost is that a token cannot be cancelled before its 24 hours are up.
+- **A missing or bad token is 401. A valid token with the wrong role, or for someone else's data, is 403.** Both are decided before the body is read.
+- **Registered riders carry 2 orders.** Only the eval hook sets another capacity.
+- **Login gives the same answer, in about the same time, for an unknown email and a wrong password.** Registration does reveal that an email is taken, because the person needs to know.
+
+## Eval actors
+
+- They use the same tokens as everyone else, so tests go through the real guards. They have no email or password, so password login cannot reach them.
+- Restaurants are placed exactly at `near`. Riders have no position until their first ping.
+- Counts are 0 to 500 and default to 0. `rider_capacity` is 1 to 20 and defaults to 2. `near` is required.
+- The brief gives the hook no login, so while it is on, anyone who can reach the server can create test users.

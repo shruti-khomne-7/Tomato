@@ -8,6 +8,9 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import type { Redis } from 'ioredis';
+import { authRoutes } from './modules/auth/auth.routes.js';
+import { registerTokens } from './modules/auth/tokens.js';
+import { evalRoutes } from './modules/eval/eval.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import type { Config } from './shared/config.js';
 import type { Database } from './shared/db.js';
@@ -33,6 +36,7 @@ export function createApp(logLevel: Config['logLevel']): FastifyInstance {
 }
 
 export interface AppDependencies {
+  config: Pick<Config, 'jwtSecret' | 'evalHooksEnabled'>;
   db: Database;
   redis: Redis;
   /** Folder of the built frontend. Left out when only the API should be served. */
@@ -41,7 +45,7 @@ export interface AppDependencies {
 
 export async function registerRoutes(
   app: FastifyInstance,
-  { db, redis, webRoot }: AppDependencies,
+  { config, db, redis, webRoot }: AppDependencies,
 ): Promise<void> {
   // Swagger only sees routes that are registered after it.
   await app.register(swagger, {
@@ -52,13 +56,23 @@ export async function registerRoutes(
         description: 'Order dispatch and live rider tracking.',
         version: '0.1.0',
       },
-      tags: [{ name: 'system', description: 'Service status' }],
+      tags: [
+        { name: 'auth', description: 'Accounts and tokens' },
+        { name: 'eval', description: 'Test hooks, present only when switched on' },
+        { name: 'system', description: 'Service status' },
+      ],
+      components: {
+        securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
+      },
     },
     transform: jsonSchemaTransform,
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
 
+  await registerTokens(app, config.jwtSecret);
   await app.register(healthRoutes(db, redis));
+  await app.register(authRoutes(db));
+  if (config.evalHooksEnabled) await app.register(evalRoutes(db));
 
   if (webRoot !== undefined) {
     await app.register(fastifyStatic, {

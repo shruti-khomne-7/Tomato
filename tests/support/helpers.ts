@@ -1,7 +1,24 @@
 import { expect } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from '../../src/app.js';
+import { type Config, loadConfig } from '../../src/shared/config.js';
 import type { Logger } from '../../src/shared/logger.js';
+import { TEST_DATABASE_URL, TEST_REDIS_URL } from './env.js';
+
+export function testConfig(changes: Partial<Config> = {}): Config {
+  return {
+    ...loadConfig({
+      DATABASE_URL: TEST_DATABASE_URL,
+      REDIS_URL: TEST_REDIS_URL,
+      JWT_SECRET: 'test-only-secret-for-signing-tokens',
+      PAYMENT_WEBHOOK_SECRET: 'test-webhook-secret',
+      LOG_LEVEL: 'silent',
+      HOST: '127.0.0.1',
+    }),
+    port: 0, // any free port
+    ...changes,
+  };
+}
 
 export function silentLog(): Logger {
   return createApp('silent').log;

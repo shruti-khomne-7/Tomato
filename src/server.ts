@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { createApp, registerRoutes } from './app.js';
+import { ensureAdmin } from './modules/auth/auth.service.js';
 import type { Config } from './shared/config.js';
 import { createDatabase } from './shared/db.js';
 import { migrate } from './shared/migrate.js';
@@ -35,6 +36,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
     closers.push(() => db.end());
     const applied = await migrate(db);
     app.log.info({ applied }, 'database is up to date');
+    if (config.admin) await ensureAdmin(db, config.admin);
 
     const redis = await connectRedis(config.redisUrl, app.log, { offlineQueue: false });
     closers.push(() => redis.quit());
@@ -44,7 +46,12 @@ export async function startServer(config: Config): Promise<RunningServer> {
 
     const hasWebBuild = existsSync(WEB_ROOT);
     if (!hasWebBuild) app.log.warn('no web build found, serving the API only');
-    await registerRoutes(app, { db, redis, ...(hasWebBuild && { webRoot: WEB_ROOT }) });
+    await registerRoutes(app, {
+      config,
+      db,
+      redis,
+      ...(hasWebBuild && { webRoot: WEB_ROOT }),
+    });
 
     closers.push(() => app.close());
     await app.listen({ host: config.host, port: config.port });

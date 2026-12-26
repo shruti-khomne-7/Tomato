@@ -2,7 +2,7 @@
 
 Order dispatch and live rider tracking for a food delivery service. The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the design choices are in [docs/decisions.md](docs/decisions.md).
 
-This is Step 1: the server, database schema, job queue, API docs and frontend layout. Orders, dispatch and tracking come next.
+Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles. Orders, dispatch and tracking come next.
 
 ## Run it
 
@@ -47,6 +47,24 @@ npm run check      # all of the above, then the build
 ## Configuration
 
 Settings come from environment variables, described in [.env.example](.env.example). The server checks them at startup and lists every problem at once.
+
+## Accounts and roles
+
+Send a token as `Authorization: Bearer <token>`. It lasts 24 hours.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/auth/register` | Creates a customer, restaurant or rider, and returns a token |
+| `POST /api/auth/login` | Returns a token for an email and password |
+| `GET /api/auth/me` | Shows who the token belongs to |
+
+Nobody can register as an admin. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to create one at startup.
+
+With `EVAL_HOOKS_ENABLED=true`, `POST /api/eval/actors` creates test users and returns their tokens:
+
+```json
+{ "riders": 2, "restaurants": 1, "customers": 1, "near": { "lat": 12.97, "lng": 77.59 }, "rider_capacity": 2 }
+```
 
 ## How it fits together
 

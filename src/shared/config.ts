@@ -1,20 +1,28 @@
 import { z } from 'zod';
 
-const envSchema = z.object({
-  HOST: z.string().min(1).default('0.0.0.0'),
-  PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
-  LOG_LEVEL: z
-    .enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])
-    .default('info'),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: 'must be a postgres:// URL' }),
-  REDIS_URL: z.url({ protocol: /^rediss?$/, error: 'must be a redis:// or rediss:// URL' }),
-  PAYMENT_WEBHOOK_SECRET: z.string('is required').min(16, 'must be at least 16 characters'),
-  // Not a coerced boolean: Boolean("false") is true, which would open the test hook by mistake.
-  EVAL_HOOKS_ENABLED: z
-    .enum(['true', 'false'], 'must be true or false')
-    .default('false')
-    .transform((value) => value === 'true'),
-});
+const envSchema = z
+  .object({
+    HOST: z.string().default('0.0.0.0'),
+    PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+    LOG_LEVEL: z
+      .enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])
+      .default('info'),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: 'must be a postgres:// URL' }),
+    REDIS_URL: z.url({ protocol: /^rediss?$/, error: 'must be a redis:// or rediss:// URL' }),
+    JWT_SECRET: z.string('is required').min(32, 'must be at least 32 characters'),
+    PAYMENT_WEBHOOK_SECRET: z.string('is required').min(16, 'must be at least 16 characters'),
+    // Not a coerced boolean: Boolean("false") is true, which would open the test hook by mistake.
+    EVAL_HOOKS_ENABLED: z
+      .enum(['true', 'false'], 'must be true or false')
+      .default('false')
+      .transform((value) => value === 'true'),
+    ADMIN_EMAIL: z.email('must be an email address').optional(),
+    ADMIN_PASSWORD: z.string().min(12, 'must be at least 12 characters').max(128).optional(),
+  })
+  .refine((env) => (env.ADMIN_EMAIL === undefined) === (env.ADMIN_PASSWORD === undefined), {
+    path: ['ADMIN_EMAIL'],
+    error: 'must be set together with ADMIN_PASSWORD',
+  });
 
 export interface Config {
   host: string;
@@ -22,8 +30,11 @@ export interface Config {
   logLevel: z.infer<typeof envSchema>['LOG_LEVEL'];
   databaseUrl: string;
   redisUrl: string;
+  jwtSecret: string;
   paymentWebhookSecret: string;
   evalHooksEnabled: boolean;
+  /** The admin account to create at startup, when one is configured. */
+  admin: { email: string; password: string } | null;
 }
 
 /** Names the variables that are wrong. Never includes their values, which may be secrets. */
@@ -32,7 +43,9 @@ export class ConfigError extends Error {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
-  const result = envSchema.safeParse(env);
+  // Hosts and Compose files often pass an unset variable as empty text. Both mean "not set".
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+  const result = envSchema.safeParse(present);
   if (!result.success) {
     const problems = result.error.issues.map(
       (issue) => `  ${issue.path.join('.')}: ${issue.message}`,
@@ -47,7 +60,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     logLevel: values.LOG_LEVEL,
     databaseUrl: values.DATABASE_URL,
     redisUrl: values.REDIS_URL,
+    jwtSecret: values.JWT_SECRET,
     paymentWebhookSecret: values.PAYMENT_WEBHOOK_SECRET,
     evalHooksEnabled: values.EVAL_HOOKS_ENABLED,
+    admin:
+      values.ADMIN_EMAIL !== undefined && values.ADMIN_PASSWORD !== undefined
+        ? { email: values.ADMIN_EMAIL, password: values.ADMIN_PASSWORD }
+        : null,
   };
 }

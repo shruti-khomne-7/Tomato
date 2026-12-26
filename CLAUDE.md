@@ -17,7 +17,7 @@ Order dispatch and live tracking backend. Solo contest project, due Sun 27 Dec 2
 
 ## Stack
 
-- Node.js 22, TypeScript (strict), Fastify, Zod for validation, OpenAPI generated from the schemas at `/docs`
+- Node.js 22, TypeScript (strict), Fastify, `@fastify/jwt`, Zod for validation, OpenAPI generated from the schemas at `/docs`
 - PostgreSQL with `pg`, plain SQL and SQL migrations (no ORM, so locks stay visible)
 - Redis: GEO for rider locations, pub/sub for tracking, BullMQ for the queue
 - Vitest, with integration tests against real Postgres and Redis
