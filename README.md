@@ -132,24 +132,16 @@ When an order becomes `READY`, the nearest online rider within 5 km who has room
 - With nobody free, the order waits. It is offered as soon as a delivery frees a place or a rider comes online.
 - A late accept, a taken order or a full rider is a 409. Repeating a successful accept is a 200.
 
-### Load test
+### Simulator
 
-`scripts/load-test.ts` plays 100 riders and 300 orders through the real API, and `scripts/audit-dispatch.sql` then checks the stored result.
+`scripts/simulate.ts` plays a whole evening through the public API. Riders move, ping and accept; customers order, pay and watch their order live.
 
 ```sh
-npx tsx scripts/load-test.ts
-psql "$DATABASE_URL" -f scripts/audit-dispatch.sql
+npx tsx scripts/simulate.ts             # 200 orders in 2 minutes, 100 moving riders
+npx tsx scripts/simulate.ts --contest   # 300 orders in 2 minutes, 100 moving riders
 ```
 
-Measured with the app limited to 1 CPU and 512 MB, on Postgres 18 and Redis 8.2:
-
-| Run | Delivered | Violations | READY to offer: median, 99th percentile | Peak app memory |
-|---|---|---|---|---|
-| 300 orders in 2 minutes | 300 | 0 | 5 ms, 11 ms | 149 MB |
-| The same, 10% of offers ignored, app and Redis killed midway | 300 | 0 | 5 ms, 1.0 s | 151 MB |
-| 300 orders in 5 seconds, for 200 places | 300 | 0 | 43 ms, 16.8 s | 148 MB |
-
-In the last run, 100 orders had to wait for a rider to finish a delivery.
+It prints delivered orders, double assignments, capacity breaches, stuck orders and timings, and exits with 1 if anything is wrong. Add `--url` and `--secret` for a deployed server, or `--help` for every option. Riders ride 15 times faster than real ones, so orders arrive sooner than their ETA says.
 
 ## Live tracking
 
