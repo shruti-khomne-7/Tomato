@@ -1,7 +1,7 @@
 import fastifyStatic from '@fastify/static';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import {
   jsonSchemaTransform,
   serializerCompiler,
@@ -18,14 +18,30 @@ import type { LocationStore } from './modules/locations/location-store.js';
 import { locationRoutes } from './modules/locations/locations.routes.js';
 import { orderRoutes } from './modules/orders/orders.routes.js';
 import { paymentRoutes } from './modules/payments/payments.routes.js';
+import type { Tracking } from './modules/tracking/tracking.js';
+import { trackingRoutes } from './modules/tracking/tracking.routes.js';
 import type { Config } from './shared/config.js';
 import type { Database } from './shared/db.js';
-import { handleError, registerErrorHandling } from './shared/errors.js';
+import { handleError, pathOf, registerErrorHandling } from './shared/errors.js';
 import { requestId } from './shared/logger.js';
 
-export function createApp(logLevel: Config['logLevel']): FastifyInstance {
+export function createApp(
+  logLevel: Config['logLevel'],
+  logTo: NodeJS.WritableStream = process.stdout,
+): FastifyInstance {
   const app = Fastify({
-    logger: { level: logLevel }, // request headers are never logged
+    logger: {
+      level: logLevel,
+      stream: logTo,
+      // Headers are never logged. Neither is the query string, because it may hold a token.
+      serializers: {
+        req: (request: FastifyRequest) => ({
+          method: request.method,
+          path: pathOf(request),
+          remoteAddress: request.ip,
+        }),
+      },
+    },
     genReqId: requestId,
     // Malformed URLs fail before routing, so they need our error format separately.
     frameworkErrors: handleError,
@@ -47,13 +63,14 @@ export interface AppDependencies {
   redis: Redis;
   locations: LocationStore;
   dispatch: DispatchSignals;
+  tracking: Tracking;
   /** Folder of the built frontend. Left out when only the API should be served. */
   webRoot?: string;
 }
 
 export async function registerRoutes(
   app: FastifyInstance,
-  { config, db, redis, locations, dispatch, webRoot }: AppDependencies,
+  { config, db, redis, locations, dispatch, tracking, webRoot }: AppDependencies,
 ): Promise<void> {
   // Swagger only sees routes that are registered after it.
   await app.register(swagger, {
@@ -83,9 +100,10 @@ export async function registerRoutes(
   await registerTokens(app, config.jwtSecret);
   await app.register(healthRoutes(db, redis));
   await app.register(authRoutes(db));
-  await app.register(orderRoutes(db, dispatch));
+  await app.register(orderRoutes({ db, locations, dispatch, tracking }));
+  await app.register(trackingRoutes(db, tracking));
   await app.register(locationRoutes(db, locations, dispatch));
-  await app.register(dispatchRoutes(db));
+  await app.register(dispatchRoutes(db, tracking));
   await app.register(paymentRoutes(db, config.paymentWebhookSecret));
   if (config.evalHooksEnabled) await app.register(evalRoutes(db));
 

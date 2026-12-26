@@ -6,6 +6,7 @@ import { ensureAdmin } from './modules/auth/auth.service.js';
 import { DispatchQueue } from './modules/dispatch/dispatch-queue.js';
 import { Dispatcher } from './modules/dispatch/dispatcher.js';
 import { LocationStore } from './modules/locations/location-store.js';
+import { Tracking } from './modules/tracking/tracking.js';
 import type { Config } from './shared/config.js';
 import { createDatabase } from './shared/db.js';
 import { migrate } from './shared/migrate.js';
@@ -47,6 +48,14 @@ export async function startServer(config: Config): Promise<RunningServer> {
 
     const locations = new LocationStore(redis, config.dispatchRadiusKm);
 
+    // A connection that is subscribed can do nothing else, so tracking gets its own.
+    const subscriber = await connectRedis(config.redisUrl, app.log, { offlineQueue: true });
+    closers.push(() => {
+      subscriber.disconnect();
+      return Promise.resolve();
+    });
+    const tracking = new Tracking({ db, redis, subscriber, locations, log: app.log });
+
     const dispatchQueue = new DispatchQueue(redis, app.log);
     closers.push(() => dispatchQueue.close());
     const dispatcher = new Dispatcher(
@@ -77,6 +86,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
       redis,
       locations,
       dispatch: dispatchQueue,
+      tracking,
       ...(hasWebBuild && { webRoot: WEB_ROOT }),
     });
 

@@ -1,17 +1,18 @@
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import type { Database } from '../../shared/db.js';
 import { errorResponseSchema } from '../../shared/errors.js';
+import type { TrackingSignals } from '../tracking/tracking.js';
 import { requireOwnId, requireRole } from '../auth/tokens.js';
 import { riderParamsSchema } from '../locations/locations.schema.js';
 import { orderSchema } from '../orders/orders.schema.js';
-import { getOrder } from '../orders/orders.service.js';
+import { findOrder } from '../orders/orders.service.js';
 import { offerParamsSchema, riderOffersSchema } from './dispatch.schema.js';
 import { acceptOffer, openOffers } from './offers.service.js';
 
 const security = [{ bearerAuth: [] }];
 const errors = { 400: errorResponseSchema, 401: errorResponseSchema, 403: errorResponseSchema };
 
-export function dispatchRoutes(db: Database): FastifyPluginCallbackZod {
+export function dispatchRoutes(db: Database, tracking: TrackingSignals): FastifyPluginCallbackZod {
   return (app, _options, done) => {
     app.get(
       '/api/riders/:id/offers',
@@ -52,7 +53,8 @@ export function dispatchRoutes(db: Database): FastifyPluginCallbackZod {
       },
       async (request) => {
         const { orderId } = await acceptOffer(db, request.user.id, request.params.offerId);
-        return getOrder(db, request.user, orderId);
+        tracking.orderChanged(orderId, 'rider_assigned');
+        return findOrder(db, request.user, orderId);
       },
     );
     done();

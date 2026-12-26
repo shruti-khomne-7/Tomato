@@ -16,7 +16,7 @@ import { migrate } from '../src/shared/migrate.js';
 import { connectRedis } from '../src/shared/redis.js';
 import { startWorker } from '../src/worker/worker.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './support/env.js';
-import { expectError, silentLog, testConfig, testDispatcher } from './support/helpers.js';
+import { expectError, silentLog, testConfig, testDispatcher, testTracking } from './support/helpers.js';
 
 const RESTAURANT = { lat: 18.52, lng: 73.85 };
 /** A point this far north of the restaurant. One degree of latitude is 111.19 km. */
@@ -211,7 +211,7 @@ describe('rider endpoints', () => {
   let otherRider: string;
   beforeAll(async () => {
     app = createApp('silent');
-    await registerRoutes(app, { config: testConfig(), db, redis, locations: store, dispatch: signals });
+    await registerRoutes(app, { config: testConfig(), db, redis, locations: store, dispatch: signals, tracking: testTracking(db, redis, store) });
     const ids = await createActors(db, {
       riders: 2,
       restaurants: 0,
@@ -307,6 +307,35 @@ describe('rider endpoints', () => {
     expectError(await ping(rider, payload), 400, 'VALIDATION_ERROR');
   });
 
+  it('answer 503 to a ping while Redis is down, and recover', async () => {
+    const broken = await connectRedis(TEST_REDIS_URL, log, { offlineQueue: false });
+    const appWithoutRedis = createApp('silent');
+    const brokenStore = new LocationStore(broken, 5);
+    await registerRoutes(appWithoutRedis, {
+      config: testConfig(),
+      db,
+      redis: broken,
+      locations: brokenStore,
+      dispatch: signals,
+      tracking: testTracking(db, broken, brokenStore),
+    });
+    const send = () =>
+      appWithoutRedis.inject({
+        method: 'POST',
+        url: `/api/riders/${rider}/location`,
+        headers: headers(rider),
+        payload: RESTAURANT,
+      });
+    const ended = new Promise((resolve) => broken.once('end', resolve));
+    broken.disconnect();
+    await ended;
+    expectError(await send(), 503, 'LOCATIONS_UNAVAILABLE');
+    await broken.connect();
+    expect((await send()).statusCode).toBe(200);
+    await appWithoutRedis.close();
+    await broken.quit();
+  });
+
   it('take pings while Postgres is down, because a ping never uses it', async () => {
     const noDatabase = createDatabase('postgres://nobody@127.0.0.1:1/none', log);
     const appWithoutDatabase = createApp('silent');
@@ -316,6 +345,7 @@ describe('rider endpoints', () => {
       redis,
       locations: store,
       dispatch: signals,
+      tracking: testTracking(noDatabase, redis, store),
     });
     const response = await appWithoutDatabase.inject({
       method: 'POST',

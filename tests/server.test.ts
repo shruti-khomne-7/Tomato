@@ -8,7 +8,7 @@ import { createDatabase, type Database } from '../src/shared/db.js';
 import { checkEvictionPolicy, connectRedis } from '../src/shared/redis.js';
 import { startWorker } from '../src/worker/worker.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './support/env.js';
-import { noDispatch, silentLog, testConfig, testDispatcher } from './support/helpers.js';
+import { noDispatch, silentLog, testConfig, testDispatcher, testTracking } from './support/helpers.js';
 
 const config = testConfig();
 
@@ -80,6 +80,7 @@ describe('/health when something is down', () => {
     const app = createApp('silent');
     await registerRoutes(app, { config, db, redis, locations: new LocationStore(redis, 5),
       dispatch: noDispatch,
+      tracking: testTracking(db, redis, new LocationStore(redis, 5)),
     });
     cleanUps.push(
       () => app.close(),

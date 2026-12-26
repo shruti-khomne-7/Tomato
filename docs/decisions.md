@@ -63,7 +63,7 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 - **Money is rupees in the API and whole paise in the database.** Sums in paise are exact. Sums of decimals are not.
 - **A repeated request is compared by its whole content, whatever the order of its JSON keys.** Unknown fields never affect the order, but they count here, because any changed body must be a 409.
 - **403 before 409.** Setting a status your role can never set is 403. Setting one at the wrong moment is 409.
-- **Every order is promised within 40 minutes.** Delay reasons (Step 7) are measured against this.
+- **Every order has a promised time,** explained under ETA. Delay reasons are measured against it.
 
 ## Payment webhook
 
@@ -91,3 +91,21 @@ In both cases a cancelled order with a payment row means a refund is owed. The b
 - **The sweep, every 3 seconds, is the safety net.** It finds waiting orders and expired offers in Postgres, oldest first, so it covers failed queueing, lost timers and restarts.
 - **Accepting does not change the order's status.** It stays `READY`, now with a rider, until that rider sets `PICKED_UP`.
 - **Accepting another rider's offer is 409.** Using another rider's ID in the URL is 403.
+
+## Live tracking
+
+- **Server-Sent Events, not WebSockets.** Updates only go one way, browsers reconnect by themselves, and it is ordinary HTTP.
+- **Listen first, then read the state.** A change in between is already queued behind the first message, so nothing is missed.
+- **Status changes and assignments are read again from Postgres. Pings are not.** A ping only moves the rider, so it costs no query however many people watch.
+- **The heartbeat carries fresh state.** Redis pub/sub does not store messages, so one lost in a restart is made up for within 15 seconds.
+- **All viewers share one Redis connection,** with one subscription per order and per rider.
+- **A viewer more than 64 KB behind is dropped.** Otherwise one frozen browser could use up the server's memory.
+
+## ETA
+
+- 1.3 times the straight line, at 20 km/h, plus 2 minutes for each stop.
+- Before pickup it adds what is left of the 15 minutes of cooking. A late kitchen counts as "ready any moment", never as a negative time.
+- With no rider yet, it allows 5 minutes for one to arrive.
+- A rider with two orders is assumed to go to the nearest next stop, and to collect food before delivering it.
+- For a rider who has gone offline, it uses the last known position, and `online` is false.
+- **The promise is 40 minutes, or the first estimate plus 10 when that is longer,** so a distant order is not late from the start.

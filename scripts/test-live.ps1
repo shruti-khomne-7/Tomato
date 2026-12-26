@@ -1,4 +1,4 @@
-# Tests orders, payments, rider locations and dispatch against a running server.
+# Tests orders, payments, rider locations, dispatch and live tracking against a running server.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1 -BaseUrl http://localhost:3000 -Secret local-dev-webhook-secret
@@ -72,6 +72,31 @@ function Ping($RiderId, $Actor, $AtLat) {
   return Send 'POST' "/api/riders/$RiderId/location" $Actor.token $json
 }
 
+# Opens a live stream. The token goes in the URL, as a browser would send it.
+function OpenStream($OrderId, $Actor) {
+  $request = New-Object System.Net.Http.HttpRequestMessage ([System.Net.Http.HttpMethod]::Get, "$BaseUrl/api/orders/$OrderId/track?token=$($Actor.token)")
+  $response = $client.SendAsync($request, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+  $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+  return [pscustomobject]@{ Status = [int]$response.StatusCode; Reader = (New-Object System.IO.StreamReader $stream); Pending = $null; Ended = $false }
+}
+
+# Reads on until an update of this type arrives, the stream ends or the time is up.
+function NextUpdate($Stream, $Type, $Seconds = 10) {
+  $until = (Get-Date).AddSeconds($Seconds)
+  while ((Get-Date) -lt $until -and -not $Stream.Ended) {
+    if (-not $Stream.Pending) { $Stream.Pending = $Stream.Reader.ReadLineAsync() }
+    if (-not $Stream.Pending.Wait(250)) { continue }
+    $line = $Stream.Pending.Result
+    $Stream.Pending = $null
+    if ($null -eq $line) { $Stream.Ended = $true }
+    elseif ($line.StartsWith('data: ')) {
+      $update = $line.Substring(6) | ConvertFrom-Json
+      if ($update.type -eq $Type) { return $update }
+    }
+  }
+  return $null
+}
+
 function Check($Name, $Expected, $Actual) {
   if ("$Expected" -eq "$Actual") {
     $script:passed++
@@ -85,7 +110,7 @@ function Check($Name, $Expected, $Actual) {
 function NewId { return [guid]::NewGuid().ToString() }
 
 # The newest routes this script needs. Add to this list when a step adds routes.
-$newestRoutes = @('/api/riders/{id}/location', '/api/riders/{id}/offers', '/api/riders/{id}/offers/{offerId}/accept')
+$newestRoutes = @('/api/riders/{id}/offers/{offerId}/accept', '/api/orders/{id}/track')
 
 Write-Host "Testing $BaseUrl"
 
@@ -224,6 +249,35 @@ $dropped = ReadyOrder
 $offer = WaitForOffer $rider $dropped
 [void](SetStatus $dropped 'CANCELLED' $restaurant)
 Check 'accepting a cancelled order is 409' 409 (Accept $rider $offer).Status
+
+Write-Host "`nLive tracking"
+[void](Ping $rider.id $rider $moved)
+$followed = ReadyOrder
+Check 'another customer cannot follow the order' 403 (Send 'GET' "/api/orders/$followed/track" $otherCustomer.token).Status
+$stream = OpenStream $followed $customer
+Check 'the stream opens' 200 $stream.Status
+$update = NextUpdate $stream 'snapshot'
+Check 'the current state comes at once' 'READY' $update.status
+Check 'without a rider yet' $null $update.rider_location
+Check 'and with an ETA' $true ($update.eta_minutes -gt 0)
+[void](Accept $rider (WaitForOffer $rider $followed))
+$update = NextUpdate $stream 'rider_assigned'
+Check 'the assignment arrives' $rider.id $update.rider_id
+[void](SetStatus $followed 'PICKED_UP' $rider)
+Check 'so does the pickup' 'PICKED_UP' (NextUpdate $stream 'status').status
+[void](Ping $rider.id $rider ($lat + 0.02))
+$far = NextUpdate $stream 'location'
+[void](Ping $rider.id $rider ($lat + 0.005))
+$close = NextUpdate $stream 'location'
+Check 'each ping moves the rider' (Text ($lat + 0.005)) (Text $close.rider_location.lat)
+Check 'the ETA falls as the rider approaches' $true ($close.eta_seconds -lt $far.eta_seconds)
+Check 'GET shows an ETA too' $true ($null -ne (Send 'GET' "/api/orders/$followed" $customer.token).Body.eta_seconds)
+[void](SetStatus $followed 'DELIVERED' $rider)
+$last = NextUpdate $stream 'status'
+Check 'the last update says delivered' 'DELIVERED' $last.status
+Check 'and hides the rider' $null $last.rider_location
+[void](NextUpdate $stream 'nothing' 5)
+Check 'then the stream closes' $true $stream.Ended
 
 if ($WaitForTimeout) {
   Write-Host '  Ignoring an offer for 30 seconds...'

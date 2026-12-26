@@ -5,11 +5,17 @@ import { AppError } from '../../shared/errors.js';
 import { toPaise, toRupees } from '../../shared/money.js';
 import type { Caller } from '../auth/tokens.js';
 import { cancelOpenOffer } from '../dispatch/offers.service.js';
+import type { Location } from '../../shared/location.js';
+import { firstEstimateMinutes } from '../tracking/eta.js';
 import { type CreateOrder, type Order, type OrderStatus, totalPaise } from './orders.schema.js';
+import { MINIMUM_PROMISE_MINUTES, PROMISE_MARGIN_MINUTES } from './timing.js';
 import { checkTransition } from './transitions.js';
 
-/** What a customer is promised. An order is late once this has passed. */
-const PROMISED_MINUTES = 40;
+/** An order is late once this has passed. */
+function promisedMinutes(restaurant: Location, dropoff: Location): number {
+  const estimate = firstEstimateMinutes(restaurant, dropoff);
+  return Math.max(MINIMUM_PROMISE_MINUTES, Math.ceil(estimate + PROMISE_MARGIN_MINUTES));
+}
 
 interface OrderRow {
   id: string;
@@ -93,31 +99,38 @@ export async function createOrder(
     price_paise: toPaise(price),
   }));
 
+  // A restaurant never moves, so this needs no lock.
+  const found = await db.query<Location>('SELECT lat, lng FROM restaurants WHERE id = $1', [
+    input.restaurant_id,
+  ]);
+  const [restaurant] = found.rows;
+  const dropoff = input.delivery ?? restaurant;
+
   return inTransaction(db, async (tx) => {
-    const inserted = await tx.query<OrderRow>(
-      `INSERT INTO orders (customer_id, restaurant_id, items, total_paise, dropoff_lat, dropoff_lng,
-                           idempotency_key, request_hash, promised_at)
-       SELECT $1, r.id, $3, $4, coalesce($5, r.lat), coalesce($6, r.lng),
-              $7, $8, now() + make_interval(mins => $9)
-       FROM restaurants r WHERE r.id = $2
-       ON CONFLICT (customer_id, idempotency_key) DO NOTHING
-       RETURNING ${COLUMNS}`,
-      [
-        customerId,
-        input.restaurant_id,
-        JSON.stringify(items),
-        totalPaise(input.items),
-        input.delivery?.lat ?? null,
-        input.delivery?.lng ?? null,
-        idempotencyKey,
-        requestHash,
-        PROMISED_MINUTES,
-      ],
-    );
-    const [order] = inserted.rows;
-    if (order) {
-      await recordEvent(tx, order.id, null, 'PLACED', customerId);
-      return { order: toOrder(order), created: true };
+    if (restaurant && dropoff) {
+      const inserted = await tx.query<OrderRow>(
+        `INSERT INTO orders (customer_id, restaurant_id, items, total_paise, dropoff_lat,
+                             dropoff_lng, idempotency_key, request_hash, promised_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9))
+         ON CONFLICT (customer_id, idempotency_key) DO NOTHING
+         RETURNING ${COLUMNS}`,
+        [
+          customerId,
+          input.restaurant_id,
+          JSON.stringify(items),
+          totalPaise(input.items),
+          dropoff.lat,
+          dropoff.lng,
+          idempotencyKey,
+          requestHash,
+          promisedMinutes(restaurant, dropoff),
+        ],
+      );
+      const [order] = inserted.rows;
+      if (order) {
+        await recordEvent(tx, order.id, null, 'PLACED', customerId);
+        return { order: toOrder(order), created: true };
+      }
     }
 
     const existing = await tx.query<OrderRow & { request_hash: string }>(
@@ -154,7 +167,7 @@ function assertInvolved(row: OrderRow, caller: Caller): void {
 
 const orderNotFound = () => new AppError(404, 'ORDER_NOT_FOUND', 'There is no order with this ID');
 
-export async function getOrder(db: Database, caller: Caller, id: string): Promise<Order> {
+export async function findOrder(db: Database, caller: Caller, id: string): Promise<Order> {
   const { rows } = await db.query<OrderRow>(`SELECT ${COLUMNS} FROM orders WHERE id = $1`, [id]);
   const [row] = rows;
   if (!row) throw orderNotFound();

@@ -95,7 +95,22 @@ export class LocationStore {
   }
 
   async presence(riderId: string): Promise<RiderPresence> {
-    const saved = await this.redis.get(lastKnownKey(riderId));
+    return this.toPresence(await this.redis.get(lastKnownKey(riderId)));
+  }
+
+  /**
+   * The same for several riders at once. Riders are simply missing from the answer when Redis is
+   * down, because an order can still be described without a position.
+   */
+  async presenceOf(riderIds: string[]): Promise<Map<string, RiderPresence>> {
+    if (riderIds.length === 0) return new Map();
+    const saved = await this.redis.mget(riderIds.map(lastKnownKey)).catch(() => []);
+    return new Map(
+      saved.map((record, index) => [riderIds[index] ?? '', this.toPresence(record)] as const),
+    );
+  }
+
+  private toPresence(saved: string | null): RiderPresence {
     if (saved === null) return { online: false, lastPing: null };
     const lastPing = pingSchema.parse(JSON.parse(saved));
     return { online: lastPing.at > this.offlineBefore(), lastPing };

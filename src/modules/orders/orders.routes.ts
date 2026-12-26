@@ -2,6 +2,9 @@ import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import type { Database } from '../../shared/db.js';
 import { errorResponseSchema } from '../../shared/errors.js';
 import { requireRole } from '../auth/tokens.js';
+import type { LocationStore } from '../locations/location-store.js';
+import { describeLive, loadFacts } from '../tracking/order-facts.js';
+import type { TrackingSignals } from '../tracking/tracking.js';
 import type { DispatchSignals } from '../dispatch/dispatch-queue.js';
 import {
   changeStatusSchema,
@@ -9,13 +12,26 @@ import {
   createOrderSchema,
   orderParamsSchema,
   orderSchema,
+  trackedOrderSchema,
 } from './orders.schema.js';
-import { changeStatus, createOrder, getOrder } from './orders.service.js';
+import { changeStatus, createOrder, findOrder } from './orders.service.js';
 
 const security = [{ bearerAuth: [] }];
 const errors = { 400: errorResponseSchema, 401: errorResponseSchema, 403: errorResponseSchema };
 
-export function orderRoutes(db: Database, dispatch: DispatchSignals): FastifyPluginCallbackZod {
+export interface OrderRouteDependencies {
+  db: Database;
+  locations: LocationStore;
+  dispatch: DispatchSignals;
+  tracking: TrackingSignals;
+}
+
+export function orderRoutes({
+  db,
+  locations,
+  dispatch,
+  tracking,
+}: OrderRouteDependencies): FastifyPluginCallbackZod {
   return (app, _options, done) => {
     app.post(
       '/api/orders',
@@ -55,14 +71,19 @@ export function orderRoutes(db: Database, dispatch: DispatchSignals): FastifyPlu
         onRequest: requireRole(),
         schema: {
           tags: ['orders'],
-          summary: 'Read an order',
+          summary: 'Read an order, with its ETA',
           description: "For the order's customer, restaurant and assigned rider, and for admins.",
           security,
           params: orderParamsSchema,
-          response: { 200: orderSchema, ...errors, 404: errorResponseSchema },
+          response: { 200: trackedOrderSchema, ...errors, 404: errorResponseSchema },
         },
       },
-      (request) => getOrder(db, request.user, request.params.id),
+      async (request) => {
+        const order = await findOrder(db, request.user, request.params.id);
+        const [facts] = await loadFacts(db, locations, [order.id]);
+        if (!facts) throw new Error('The order disappeared while it was read');
+        return { ...order, ...describeLive(facts) };
+      },
     );
 
     app.post(
@@ -93,6 +114,7 @@ export function orderRoutes(db: Database, dispatch: DispatchSignals): FastifyPlu
       async (request) => {
         const order = await changeStatus(db, request.user, request.params.id, request.body.status);
         // Only now, after the commit, so the worker is sure to see the new status.
+        tracking.orderChanged(order.id, 'status');
         if (order.status === 'READY') dispatch.orderReady(order.id);
         if (order.status === 'DELIVERED' || order.status === 'CANCELLED') dispatch.riderAvailable();
         return order;

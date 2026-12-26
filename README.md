@@ -4,7 +4,7 @@ Order dispatch and live rider tracking for a food delivery service. **Live:** ht
 
 The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the design choices are in [docs/decisions.md](docs/decisions.md).
 
-Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles, orders and payments, rider locations and dispatch. Live tracking comes next.
+Built so far: the server, database schema, job queue, API docs, frontend layout, accounts and roles, orders and payments, rider locations, dispatch and live tracking.
 
 ## Run it
 
@@ -150,6 +150,40 @@ Measured with the app limited to 1 CPU and 512 MB, on Postgres 18 and Redis 8.2:
 | 300 orders in 5 seconds, for 200 places | 300 | 0 | 43 ms, 16.8 s | 148 MB |
 
 In the last run, 100 orders had to wait for a rider to finish a delivery.
+
+## Live tracking
+
+`GET /api/orders/:id/track` is a stream of Server-Sent Events for the order's customer, restaurant, assigned rider or an admin.
+
+```sh
+curl -N -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/orders/$ORDER/track
+```
+
+```js
+const events = new EventSource(`/api/orders/${orderId}/track?token=${token}`);
+events.onmessage = ({ data }) => show(JSON.parse(data));
+```
+
+```json
+{
+  "type": "location",
+  "order_id": "0b8f6c1e-54c0-4c52-9d0b-6c1f1f6a2a11",
+  "status": "PICKED_UP",
+  "rider_id": "ee6870dc-b44a-41b7-8ce7-8c56ca8570c2",
+  "rider_location": { "lat": 18.5204, "lng": 73.8567, "online": true, "last_seen_at": "2026-12-26T09:00:00.000Z" },
+  "eta_seconds": 415,
+  "eta_minutes": 7,
+  "eta_at": "2026-12-26T09:06:55.000Z"
+}
+```
+
+- Every message is complete. `type` is `snapshot` (first), `status`, `rider_assigned`, `location` or `heartbeat` (every 15 seconds).
+- `rider_location` is null until a rider is assigned and again once the order is finished.
+- After `DELIVERED` or `CANCELLED` the stream closes. A browser that reconnects gets a 204 and stops.
+- Browsers cannot send headers with `EventSource`, so this route also takes `?token=`. The server never logs it, but URLs can stay in browser history, so prefer the header elsewhere.
+- `GET /api/orders/:id` shows the same position and ETA.
+
+With 300 streams and 100 riders pinging every 5 seconds, on 1 CPU and 512 MB, every update arrived. The median time from ping to viewer was 1 ms, the 99th percentile 5 ms, and peak memory 154 MB.
 
 ## Test the live server
 

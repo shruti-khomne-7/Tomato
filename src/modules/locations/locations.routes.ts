@@ -40,13 +40,22 @@ export function locationRoutes(
           security,
           params: riderParamsSchema,
           body: pingRequestSchema,
-          response: { 200: riderSchema, ...errors },
+          response: { 200: riderSchema, ...errors, 503: errorResponseSchema },
         },
       },
       async (request) => {
         // The ID comes from the token, so its spelling is always the same.
         const riderId = request.user.id;
-        const { ping, cameOnline } = await locations.record(riderId, request.body);
+        const { ping, cameOnline } = await locations
+          .record(riderId, request.body)
+          .catch((error: unknown) => {
+            request.log.error({ err: error }, 'could not save a ping');
+            throw new AppError(
+              503,
+              'LOCATIONS_UNAVAILABLE',
+              'Positions cannot be saved right now. Keep sending pings',
+            );
+          });
         if (cameOnline) dispatch.riderAvailable();
         return toRiderStatus(riderId, { online: true, lastPing: ping });
       },

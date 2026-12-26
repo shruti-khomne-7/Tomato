@@ -84,12 +84,16 @@ export function handleError(
   void reply.status(known.statusCode).header('x-request-id', request.id).send(body);
 }
 
+/** The URL without its query string, which may hold a token. */
+export function pathOf(request: FastifyRequest): string {
+  return request.url.split('?', 1)[0] ?? '/';
+}
+
 export function registerErrorHandling(app: FastifyInstance): void {
   app.setErrorHandler(handleError);
   app.setNotFoundHandler((request, reply) => {
-    const path = request.url.split('?', 1)[0] ?? '/';
     handleError(
-      new AppError(404, 'NOT_FOUND', `No route for ${request.method} ${path}`),
+      new AppError(404, 'NOT_FOUND', `No route for ${request.method} ${pathOf(request)}`),
       request,
       reply,
     );

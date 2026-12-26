@@ -1,9 +1,11 @@
 import { expect } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import type { Redis } from 'ioredis';
 import { createApp } from '../../src/app.js';
 import type { DispatchSignals } from '../../src/modules/dispatch/dispatch-queue.js';
 import { Dispatcher } from '../../src/modules/dispatch/dispatcher.js';
 import type { LocationStore } from '../../src/modules/locations/location-store.js';
+import { Tracking } from '../../src/modules/tracking/tracking.js';
 import { type Config, loadConfig } from '../../src/shared/config.js';
 import type { Database } from '../../src/shared/db.js';
 import type { Logger } from '../../src/shared/logger.js';
@@ -33,6 +35,10 @@ export const noDispatch: DispatchSignals = {
   orderReady: () => undefined,
   riderAvailable: () => undefined,
 };
+
+/** Tracking for apps under test that never open a stream. */
+export const testTracking = (db: Database, redis: Redis, locations: LocationStore) =>
+  new Tracking({ db, redis, subscriber: redis, locations, log: silentLog() });
 
 /** A dispatcher that sets no timers, for tests that decide themselves when to look again. */
 export function testDispatcher(db: Database, locations: LocationStore, offerSeconds = 30) {
