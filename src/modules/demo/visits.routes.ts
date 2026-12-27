@@ -14,6 +14,7 @@ import {
   paymentRequestSchema,
   rushStateSchema,
   visitStateSchema,
+  visitSurgeSchema,
 } from './visits.schema.js';
 
 const security = [{ bearerAuth: [] }];
@@ -58,7 +59,7 @@ export function visitRoutes(
           tags: ['demo'],
           summary: 'Start a visit to the showcase',
           description:
-            'Creates a private customer, restaurant and three riders. They work with every normal endpoint, and are deleted when the visit ends.',
+            'Creates a private customer, three restaurants and three riders. They work with every normal endpoint, and are deleted when the visit ends.',
           response: {
             201: newVisitSchema,
             429: errorResponseSchema.describe('Too many visits at the same time'),
@@ -97,6 +98,19 @@ export function visitRoutes(
         },
       },
       async (request) => visits.lateOrders(await visitOf(request)),
+    );
+
+    app.get(
+      '/api/demo/visit/surge',
+      {
+        schema: {
+          tags: ['demo'],
+          summary: 'Show the surges at the restaurants of a visit',
+          security,
+          response: { 200: visitSurgeSchema, ...errors },
+        },
+      },
+      async (request) => visits.surge(await visitOf(request)),
     );
 
     app.delete(

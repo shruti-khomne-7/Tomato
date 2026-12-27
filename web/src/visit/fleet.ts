@@ -1,24 +1,23 @@
 import type { Cast } from '../../../src/modules/demo/visits.schema.js';
+import type { Point } from '../../../src/modules/demo/town.js';
 import { call, wait } from '../api.js';
-import { placeAt } from './names.js';
+import { follow, lengthOf, route } from '../town/streets.js';
+import { placeOf } from './names.js';
 
-/** Where a rider is, in km north of the restaurant, and whether their app is on. */
-export interface Spot {
-  km: number;
+/** Where a rider is in the town, and whether their app is on. */
+export interface Spot extends Point {
   online: boolean;
   riding: boolean;
 }
 
-export const START_SPOTS: Spot[] = [-0.3, -1, -2.5].map((km) => ({
-  km,
-  online: true,
-  riding: false,
-}));
+export const standingAt = ({ x, y }: Point): Spot => ({ x, y, online: true, riding: false });
+/** 300 m west of the first restaurant, 1 km south of it, and near the third one. */
+export const START_SPOTS: Spot[] = [{ x: -0.3, y: 0 }, { x: 0, y: -1 }, { x: 2.35, y: 0 }].map(standingAt);
 
 const PING_MS = 5_000;
-/** One step a second. That is about 25 times faster than a real rider. */
+/** One step a second. That is about 30 times faster than a real rider. */
 const STEP_MS = 1_000;
-const STEP_KM = 0.15;
+const STEP_KM = 0.17;
 
 interface SpotStore {
   read: () => Spot[];
@@ -54,17 +53,17 @@ export class Fleet {
     await this.ping(index);
   }
 
-  /** Rides there step by step. False when something else was decided on the way. */
-  async ride(index: number, toKm: number): Promise<boolean> {
+  /** Rides there along the streets. False when something else was decided on the way. */
+  async ride(index: number, to: Point): Promise<boolean> {
     const ride = Symbol('ride');
     this.rides.set(index, ride);
     this.change(index, { online: true, riding: true });
     for (;;) {
-      const { km } = this.spots.read()[index] ?? { km: toKm };
-      const left = toKm - km;
-      if (Math.abs(left) < 0.001) break;
-      const next = Math.abs(left) <= STEP_KM ? toKm : km + Math.sign(left) * STEP_KM;
-      this.change(index, { km: next });
+      const way = route(this.spots.read()[index] ?? to, to);
+      const left = lengthOf(way);
+      if (left < 0.001) break;
+      const { x, y } = follow(way, Math.min(left, STEP_KM)).point;
+      this.change(index, { x, y });
       await Promise.all([this.ping(index), wait(STEP_MS)]);
       if (this.rides.get(index) !== ride) return false;
     }
@@ -91,7 +90,7 @@ export class Fleet {
     if (!rider || !spot?.online) return;
     await call('POST', `/api/riders/${rider.id}/location`, {
       token: rider.token,
-      body: placeAt(this.cast.restaurant_location, spot.km),
+      body: placeOf(this.cast, spot),
     });
   }
 }

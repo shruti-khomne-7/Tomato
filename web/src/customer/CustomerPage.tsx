@@ -26,7 +26,9 @@ export function CustomerPage() {
     );
   }
   const open = orders.filter(({ status }) => isOpen(status));
-  const shown = chosen === null ? open[0] : orders.find(({ id }) => id === chosen);
+  // From here on it stays on screen, also when it is delivered and no longer open.
+  if (chosen === null && open[0]) setChosen(open[0].id);
+  const shown = orders.find(({ id }) => id === chosen);
 
   return (
     <>

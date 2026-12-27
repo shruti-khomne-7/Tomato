@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RushState } from '../../../src/modules/demo/visits.schema.js';
 import { call } from '../api.js';
 import { Link } from '../router.js';
+import { hasRush, rememberRush } from '../visit/storage.js';
 import { useOpenVisit } from '../visit/VisitProvider.js';
 import {
   badPayments,
@@ -174,7 +175,7 @@ function RushCard() {
       const reply = await call<RushState>('GET', '/api/demo/visit/rush', { token });
       if (isActive && reply.ok) setRush(reply.body);
     };
-    void look();
+    if (hasRush(token)) void look();
     if (!isRunning) return () => void (isActive = false);
     const timer = window.setInterval(() => void look(), RUSH_POLL_MS);
     return () => {
@@ -187,8 +188,10 @@ function RushCard() {
     if (isRunning) return;
     setProblem(null);
     const reply = await call<RushState>('POST', '/api/demo/visit/rush', { token });
-    if (reply.ok) setRush(reply.body);
-    else
+    if (reply.ok) {
+      rememberRush(token);
+      setRush(reply.body);
+    } else
       setProblem(
         reply.status === 429 ? 'Other visitors run a rush right now. Try again in a minute.' : reply.problem,
       );

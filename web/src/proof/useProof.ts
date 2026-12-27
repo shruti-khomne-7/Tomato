@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { standingAt } from '../visit/fleet.js';
 import { Scene, SceneStopped } from '../visit/scene.js';
 import { useOpenVisit } from '../visit/VisitProvider.js';
 import type { Exchange, Prover } from './proofs.js';
@@ -38,8 +39,8 @@ export function useProof(run: (prover: Prover) => Promise<void>) {
     try {
       await run({
         key,
-        openScene: async (kms, capacity) => {
-          const spots = kms.map((km) => ({ km, online: true, riding: false }));
+        openScene: async (riders, capacity) => {
+          const spots = riders.map(standingAt);
           const opened = await Scene.open(key, { spots, capacity, onSpots: () => undefined });
           scene.current = opened;
           if (isGone.current) opened.stop();

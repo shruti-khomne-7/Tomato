@@ -12,7 +12,15 @@ import { signPayload } from '../payments/signature.js';
 import { classifyDelay } from '../support/delay.js';
 import type { LateOrders } from '../support/late-orders.js';
 import { describeLive, loadFacts } from '../tracking/order-facts.js';
-import type { Cast, PaymentEvidence, PaymentKind, VisitState } from './visits.schema.js';
+import { RESTAURANTS_AT, toLocation } from './town.js';
+import {
+  type Cast,
+  opsSurgeSchema,
+  type PaymentEvidence,
+  type PaymentKind,
+  type VisitState,
+  type VisitSurge,
+} from './visits.schema.js';
 
 /** Enough for a whole jury at once. Each open page asks for the state every 1.5 seconds. */
 const MAX_VISITS = 60;
@@ -77,7 +85,7 @@ export class Visits {
     );
     const [visit] = rows;
     if (!visit) throw new RateLimitError(RETRY_AFTER_SECONDS);
-    return { key, cast: await this.addCast(visit.id, { riders: 3, capacity: 2 }) };
+    return { key, cast: await this.addCast(visit.id, { riders: 3, capacity: 2, restaurants: 3 }) };
   }
 
   /** The visit this key opens. Also notes that the visitor is still here. */
@@ -95,10 +103,15 @@ export class Visits {
     return visit.id;
   }
 
-  /** A customer, a restaurant and some riders, at a place of their own. */
+  /** A customer, up to three restaurants and some riders, in a town of their own. */
   async addCast(
     visitId: string,
-    options: { riders: number; capacity: number; purpose?: 'sample' | 'rush' },
+    options: {
+      riders: number;
+      capacity: number;
+      restaurants?: number;
+      purpose?: 'sample' | 'rush';
+    },
   ): Promise<Cast> {
     const { app, db } = this.deps;
     const { rows } = await db.query<{ place: string }>(
@@ -117,6 +130,18 @@ export class Visits {
       near: restaurantLocation,
       rider_capacity: options.capacity,
     });
+    // The eval hook puts all its restaurants in one place, so the others are created one by one.
+    for (const point of RESTAURANTS_AT.slice(1, options.restaurants ?? 1)) {
+      const near = toLocation(restaurantLocation, point);
+      const more = await createActors(db, {
+        riders: 0,
+        restaurants: 1,
+        customers: 0,
+        near,
+        rider_capacity: options.capacity,
+      });
+      ids.restaurants.push(...more.restaurants);
+    }
     const everyone = [...ids.customers, ...ids.restaurants, ...ids.riders];
     await db.query(
       `INSERT INTO demo_users (user_id, visit_id, purpose)
@@ -126,11 +151,16 @@ export class Visits {
 
     const person = (role: Role) => (id: string) => ({ id, token: signToken(app, { id, role }) });
     const [customer] = ids.customers.map(person('customer'));
-    const [restaurant] = ids.restaurants.map(person('restaurant'));
+    const restaurants = ids.restaurants.map((id, index) => ({
+      ...person('restaurant')(id),
+      location: toLocation(restaurantLocation, RESTAURANTS_AT[index] ?? { x: 0, y: 0 }),
+    }));
+    const [restaurant] = restaurants;
     if (!customer || !restaurant) throw new Error('The sample users were not created');
     return {
       customer,
-      restaurant,
+      restaurant: { id: restaurant.id, token: restaurant.token },
+      restaurants,
       riders: ids.riders.map(person('rider')),
       restaurant_location: restaurantLocation,
     };
@@ -229,6 +259,32 @@ export class Visits {
     });
     orders.sort((a, b) => b.late_minutes - a.late_minutes);
     return { total: orders.length, counts, orders };
+  }
+
+  /**
+   * Surges at the restaurants of this visit, taken from the real report for ops. The admin token
+   * is made here and used here. It never leaves the server.
+   */
+  async surge(visitId: string): Promise<VisitSurge> {
+    const { app, db } = this.deps;
+    const url = '/api/admin/surge';
+    if (!app.hasRoute({ method: 'GET', url })) return { available: false, surges: [] };
+    const token = signToken(app, { id: visitId, role: 'admin' });
+    const reply = await app.inject({ url, headers: { authorization: `Bearer ${token}` } });
+    if (reply.statusCode !== 200) throw new Error(`The surge report answered ${reply.statusCode}`);
+    const report = opsSurgeSchema.parse(reply.json());
+    const { rows } = await db.query<Location & { id: string }>(
+      `SELECT r.id, r.lat, r.lng FROM demo_users d JOIN restaurants r ON r.id = d.user_id
+       WHERE d.visit_id = $1 AND d.purpose = 'sample'`,
+      [visitId],
+    );
+    return {
+      available: report.enabled,
+      surges: report.surges.flatMap(({ restaurant_location: { lat, lng }, ...surge }) => {
+        const mine = rows.find((one) => one.lat === lat && one.lng === lng);
+        return mine ? [{ restaurant_id: mine.id, ...surge }] : [];
+      }),
+    };
   }
 
   /**

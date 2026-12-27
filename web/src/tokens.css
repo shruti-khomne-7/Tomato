@@ -19,8 +19,46 @@
   --leaf: #2a6e3a; /* delivered */
   --leaf-soft: #dcebd9;
   --amber: #7d4c00; /* late, always with the word */
+  --late: #d9860a; /* the way of a late order on the map, with the word beside it */
   --amber-soft: #fae3b4;
+  --meat: #8b3a1c; /* the mark for food that is not vegetarian */
   --white: #ffffff;
+
+  /* The three sample restaurants: words in their colour, their front, and words on the front. */
+  --shop-1: #8a5709;
+  --shop-1-front: #e3ab40; /* ink on it: 7.5 */
+  --shop-1-on: #2b2523;
+  --shop-2: #6b4e8e;
+  --shop-2-front: #6b4e8e;
+  --shop-2-on: #ffffff;
+  --shop-3: #2b6458;
+  --shop-3-front: #2b6458;
+  --shop-3-on: #ffffff;
+
+  /* The town, in 3D and flat */
+  --town-street: #cbbfb0;
+  --town-line: #e3d9cc;
+  --town-block: #e6dccd;
+  --town-field: #dcd8bd;
+  --town-park: #bccb9f;
+  --town-water: #a7c4c8;
+  --town-wall-1: #f6efe4;
+  --town-wall-2: #ead9c3;
+  --town-wall-3: #e0cbbb;
+  --town-wall-4: #f0e0d3;
+  --town-roof-1: #c08f79;
+  --town-roof-2: #b09c90;
+  --town-roof-3: #d2c0ab;
+  --town-roof-4: #9787ab;
+  --town-tree-1: #7f9c68;
+  --town-tree-2: #94aa73;
+  --town-tree-3: #6d8c60;
+  --town-trunk: #8a6f58;
+  --town-shop-1: #dca03a;
+  --town-shop-2: #7f62a6;
+  --town-shop-3: #3f8877;
+  --town-food: #f0d9a4;
+  --town-skin: #a9714e;
 
   --font-head: 'Baloo 2 Variable', 'Segoe UI', system-ui, sans-serif;
   --font-body: 'Anek Latin Variable', 'Segoe UI', system-ui, sans-serif;
@@ -30,7 +68,7 @@
   --text-l: 1.3125rem;
   --text-xl: 1.875rem;
   --text-2xl: 2.75rem;
-  --text-eta: clamp(4.5rem, 12vw, 7rem);
+  --text-eta: clamp(3.75rem, 10vw, 5.5rem);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;

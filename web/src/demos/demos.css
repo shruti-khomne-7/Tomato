@@ -3,9 +3,53 @@
   gap: var(--space-5);
 }
 
-.demos > header p {
-  max-inline-size: 60ch;
+.demos-hello {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-block-size: 17rem;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.demos-hello .town-tour {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.demos-hello::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to right, var(--card) 38%, transparent 66%);
+  content: '';
+}
+
+.demos-words {
+  max-inline-size: 26rem;
+  padding: var(--space-5);
+}
+
+.demos-words p {
   margin-block-start: var(--space-2);
+}
+
+@media (max-width: 56rem) {
+  .demos-hello .town-tour {
+    position: relative;
+    inset: auto;
+    block-size: 13rem;
+  }
+
+  .demos-hello::before {
+    display: none;
+  }
+
+  .demos-words {
+    max-inline-size: 60ch;
+    padding: var(--space-4) var(--space-5);
+  }
 }
 
 .demo {
@@ -14,7 +58,7 @@
 
 .demo-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
   gap: var(--space-5) var(--space-6);
   align-items: start;
   margin-block-start: var(--space-5);
@@ -39,120 +83,13 @@
 }
 
 .stage {
-  --row-height: 6.5rem;
-
-  position: relative;
   display: grid;
   gap: var(--space-3);
 }
 
-.riders-stage li {
-  display: flex;
-  gap: var(--space-4);
-  align-items: center;
-  block-size: var(--row-height);
-  border-block-end: 1px solid var(--line);
-}
-
-.riders-stage li:last-child {
-  border-block-end: 0;
-}
-
-.stage-outside {
-  color: var(--ink-soft);
-}
-
-.stage-outside svg {
-  opacity: 0.4;
-}
-
-.stage-offer {
-  position: absolute;
-  inset-block-start: 0.5rem;
-  inset-inline-end: 0;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  min-block-size: 5.5rem;
-  font-size: var(--text-s);
-  font-weight: 650;
-  transform: translateY(calc(var(--row) * var(--row-height)));
-  transition: transform var(--calm) var(--ease);
-}
-
-.stage-offer .ring {
-  inline-size: 4rem;
-  block-size: 4rem;
-}
-
-.stage-offer .ring-seconds {
-  font-size: var(--text-l);
-}
-
-.trips {
-  display: grid;
-  color: var(--ink-soft);
-}
-
-.trip {
-  position: relative;
-  block-size: 5rem;
-  transition: transform var(--calm) var(--ease);
-}
-
-.trip-line {
-  position: absolute;
-  inset-block-start: 2.25rem;
-  inset-inline: 1.5rem 4rem;
-  block-size: 8px;
-  background: var(--tomato);
-  border-radius: 4px;
-}
-
-.trip-shop {
-  position: absolute;
-  inset-block-start: 0.2rem;
-  inset-inline-start: 0;
-}
-
-.trip-home {
-  position: absolute;
-  inset-block-start: 0.2rem;
-  inset-inline-end: 0;
-  display: grid;
-  justify-items: center;
-  font-size: var(--text-s);
-  line-height: 1.2;
-  text-align: center;
-}
-
-.trip-home svg {
-  margin-block-end: 0.6rem;
-}
-
-.trip-home span {
-  max-inline-size: 6rem;
-}
-
-.trip-home-0 {
-  inset-inline-end: 7rem;
-}
-
-/* The two routes meet in the middle. */
-.trips-joined .trip:first-child {
-  transform: translateY(2.5rem);
-}
-
-.trips-joined .trip:last-child {
-  transform: translateY(-2.5rem);
-}
-
-.trips-joined .trip-line {
-  background: var(--plum);
-}
-
-.trips-word {
-  min-block-size: 1.75rem;
+.stage-map {
+  block-size: clamp(20rem, 56svh, 32rem);
+  border-radius: var(--round-s);
 }
 
 .talk-stage li {

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Spot } from '../visit/fleet.js';
+import type { Point } from '../../../src/modules/demo/town.js';
+import type { Cast } from '../../../src/modules/demo/visits.schema.js';
+import { standingAt } from '../visit/fleet.js';
 import { Scene, SceneStopped } from '../visit/scene.js';
 import { useOpenVisit } from '../visit/VisitProvider.js';
 
@@ -17,21 +19,36 @@ export interface Talk {
 
 /** What a demo shows. The stage draws it, the lines tell it. */
 export interface Stage {
-  spots: Spot[];
+  cast: Cast | null;
   offer: { rider: number; endsAt: string } | null;
-  accepted: number | null;
+  /** The riders who said yes. */
+  accepted: number[];
+  /** The circle around the restaurant in which riders are asked, or null for a closer look. */
+  radiusKm: number | null;
+  homes: { at: Point; name: string }[];
+  /** A rider's way over the stops still to come. */
+  trail: { rider: number; goals: Point[] } | null;
   isBatched: boolean;
   talk: Talk[];
 }
 
 export interface Director {
-  openScene: (spots: number[], capacity: number) => Promise<Scene>;
+  openScene: (riders: Point[], capacity: number) => Promise<Scene>;
   say: (text: string) => void;
   check: (text: string, isRight: boolean) => void;
   show: (changes: Partial<Stage>) => void;
 }
 
-const EMPTY: Stage = { spots: [], offer: null, accepted: null, isBatched: false, talk: [] };
+const EMPTY: Stage = {
+  cast: null,
+  offer: null,
+  accepted: [],
+  radiusKm: null,
+  homes: [],
+  trail: null,
+  isBatched: false,
+  talk: [],
+};
 
 export type Phase = 'ready' | 'running' | 'done' | 'failed';
 
@@ -59,16 +76,15 @@ export function useDemo(run: (director: Director) => Promise<void>) {
     setStage(EMPTY);
     const checks: boolean[] = [];
     const director: Director = {
-      openScene: async (kms, capacity) => {
-        const spots = kms.map((km) => ({ km, online: true, riding: false }));
+      openScene: async (riders, capacity) => {
+        const spots = riders.map(standingAt);
         const opened = await Scene.open(key, {
           spots,
           capacity,
-          onSpots: (next) => {
-            setStage((now) => ({ ...now, spots: next }));
-          },
+          onSpots: () => undefined,
         });
         scene.current = opened;
+        setStage((now) => ({ ...now, cast: opened.cast }));
         if (isGone.current) opened.stop();
         return opened;
       },

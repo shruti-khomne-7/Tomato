@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { registerTokens, requireRole } from '../src/modules/auth/tokens.js';
 import { placeNumber, Visits } from '../src/modules/demo/visits.js';
 import type { Cast, PaymentEvidence, RushState, VisitState } from '../src/modules/demo/visits.schema.js';
-import type { Order } from '../src/modules/orders/orders.schema.js';
+import type { Order, TrackedOrder } from '../src/modules/orders/orders.schema.js';
 import type { LateOrders } from '../src/modules/support/late-orders.js';
 import { distanceKm } from '../src/modules/tracking/eta.js';
 import { LocationStore } from '../src/modules/locations/location-store.js';
@@ -68,6 +70,30 @@ describe('a visit', () => {
     expect((await stateOf(other)).orders).toEqual([]);
   });
 
+  it('has three restaurants of its own, each with a token that works for its orders only', async () => {
+    const { cast } = await newVisit();
+    expect(cast.restaurants).toHaveLength(3);
+    expect(cast.restaurants[0]).toMatchObject({ ...cast.restaurant, location: cast.restaurant_location });
+    expect(new Set(cast.restaurants.map(({ id }) => id)).size).toBe(3);
+    const [first, second, third] = cast.restaurants;
+    if (!first || !second || !third) throw new Error('A restaurant is missing');
+    for (const { location } of [second, third]) {
+      const km = distanceKm(first.location, location);
+      expect(km).toBeGreaterThan(1);
+      expect(km).toBeLessThan(5);
+    }
+    const reply = await world.place({ restaurant_id: second.id }, { as: cast.customer });
+    const order = reply.json<Order>();
+    expect(order).toMatchObject({ restaurant_id: second.id });
+    const located = await world.server.app.inject({
+      url: `/api/orders/${order.id}`,
+      headers: { authorization: `Bearer ${cast.customer.token}` },
+    });
+    expect(distanceKm(located.json<TrackedOrder>().restaurant_location, second.location)).toBeLessThan(0.001);
+    expectError(await world.setStatus(order.id, 'CANCELLED', third), 403, 'FORBIDDEN');
+    expect((await world.setStatus(order.id, 'CANCELLED', second)).statusCode).toBe(200);
+  });
+
   it('never hands out an admin token, and its key opens nothing else', async () => {
     const { key, cast } = await newVisit();
     for (const { token } of [cast.customer, cast.restaurant, ...cast.riders]) {
@@ -117,6 +143,38 @@ describe('a visit', () => {
     expect(await paid()).toBe(200);
     const { rows } = await world.db.query('SELECT 1 FROM payments WHERE order_id = $1', [order.id]);
     expect(rows).toHaveLength(1);
+  });
+
+  it('shows surges of its own restaurants only, and never the token it reads them with', async () => {
+    const mine = await newVisit();
+    const theirs = await newVisit();
+    const { app } = world.server;
+    const url = '/api/admin/surge';
+    const reply = await call('GET', '/api/demo/visit/surge', mine.key);
+    expect(reply.json()).toEqual({ available: app.hasRoute({ method: 'GET', url }), surges: [] });
+    expectError(await call('GET', '/api/demo/visit/surge', mine.cast.customer.token), 404, 'VISIT_ENDED');
+
+    // The real report comes with the surge feature. This one has the same shape.
+    const second = mine.cast.restaurants[1];
+    if (!second) throw new Error('A restaurant is missing');
+    const details = { started_at: '2026-12-27T14:30:00.000Z', radius_km: 7, waiting_orders: 9 };
+    const surges = [second.location, theirs.cast.restaurant_location].map((restaurant_location) => ({
+      restaurant_location,
+      ...details,
+      free_places_nearby: 0,
+    }));
+    const other = createApp('silent');
+    await registerTokens(other, testConfig().jwtSecret);
+    other.get(url, { onRequest: requireRole('admin') }, () => ({ enabled: true, active: true, surges }));
+    const redis = await connectRedis(TEST_REDIS_URL, silentLog(), { offlineQueue: false });
+    const locations = new LocationStore(redis, 5);
+    const visits = new Visits({ app: other, db: world.db, locations, webhookSecret: 'unused' });
+    expect(await visits.surge(await visits.open(mine.key))).toEqual({
+      available: true,
+      surges: [{ restaurant_id: second.id, ...details }],
+    });
+    await other.close();
+    await redis.quit();
   });
 
   it('is out of reach of every other visit and of contest riders', () => {

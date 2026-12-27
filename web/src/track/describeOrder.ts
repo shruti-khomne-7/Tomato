@@ -52,31 +52,11 @@ export function lateMinutes(plan: OrderPlan, { status, eta_at }: LiveUpdate, at:
   return Math.max(0, Math.ceil((arrival - Date.parse(plan.promised_at)) / 60_000));
 }
 
-/** Where the restaurant sits on the line, as a share of its length. */
-export const RESTAURANT_AT = 0.35;
-
 /** The rider's distance to their next stop, or null without a position. */
 export function kmToNextStop(plan: OrderPlan, update: LiveUpdate): number | null {
   if (!update.rider_location) return null;
   const next = update.status === 'PICKED_UP' ? plan.delivery : plan.restaurant_location;
   return distanceKm(update.rider_location, next);
-}
-
-/**
- * How far along the line the rider is, from 0 to 1, or null when there is no rider to show.
- * `approachKm` is how far from the restaurant they were when we first saw them.
- */
-export function progress(plan: OrderPlan, update: LiveUpdate, approachKm: number): number | null {
-  if (update.status === 'DELIVERED') return 1;
-  const left = kmToNextStop(plan, update);
-  if (left === null) return null;
-
-  const share = (whole: number) => (whole === 0 ? 0 : Math.min(1, Math.max(0, 1 - left / whole)));
-  if (update.status === 'PICKED_UP') {
-    const whole = distanceKm(plan.restaurant_location, plan.delivery);
-    return RESTAURANT_AT + (1 - RESTAURANT_AT) * share(whole);
-  }
-  return RESTAURANT_AT * share(approachKm);
 }
 
 export const distance = (km: number) =>
