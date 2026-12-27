@@ -20,6 +20,7 @@ const envSchema = z
     PAYMENT_WEBHOOK_SECRET: z.string('is required').min(16, 'must be at least 16 characters'),
     EVAL_HOOKS_ENABLED: onOrOff('false'),
     BATCHING_ENABLED: onOrOff('true'),
+    SURGE_ENABLED: onOrOff('true'),
     CLIENT_IP_HEADER: z.string().regex(/^[a-z-]+$/, 'must be a lower-case header name').optional(),
     DISPATCH_RADIUS_KM: z.coerce.number().min(0.1).max(50).default(5),
     OFFER_SECONDS: z.coerce.number().int().min(1).max(600).default(30),
@@ -51,6 +52,8 @@ export interface Config {
   offerSeconds: number;
   /** Whether a rider already collecting at a restaurant may be preferred for its next order. */
   batchingEnabled: boolean;
+  /** Whether a long queue is served oldest first, by riders from farther away as well. */
+  surgeEnabled: boolean;
   /** Null means support answers from its template only. */
   gemini: { apiKey: string; model: string } | null;
   /** The admin account to create at startup, when one is configured. */
@@ -87,6 +90,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     dispatchRadiusKm: values.DISPATCH_RADIUS_KM,
     offerSeconds: values.OFFER_SECONDS,
     batchingEnabled: values.BATCHING_ENABLED,
+    surgeEnabled: values.SURGE_ENABLED,
     gemini:
       values.GEMINI_API_KEY === undefined
         ? null

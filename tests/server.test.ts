@@ -116,6 +116,7 @@ describe('/health when something is down', () => {
     const app = createApp('silent');
     await registerRoutes(app, { config, db, redis, locations: new LocationStore(redis, 5),
       dispatch: noDispatch,
+      surges: null,
       tracking: testTracking(db, redis, new LocationStore(redis, 5)),
       assistant: testAssistant(),
     });

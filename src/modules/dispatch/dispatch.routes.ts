@@ -3,16 +3,24 @@ import type { Database } from '../../shared/db.js';
 import { errorResponseSchema } from '../../shared/errors.js';
 import type { TrackingSignals } from '../tracking/tracking.js';
 import { requireOwnId, requireRole } from '../auth/tokens.js';
+import type { LocationStore } from '../locations/location-store.js';
 import { riderParamsSchema } from '../locations/locations.schema.js';
 import { orderSchema } from '../orders/orders.schema.js';
 import { findOrder } from '../orders/orders.service.js';
-import { offerParamsSchema, riderOffersSchema } from './dispatch.schema.js';
+import { offerParamsSchema, riderOffersSchema, surgeReportSchema } from './dispatch.schema.js';
 import { acceptOffer, openOffers } from './offers.service.js';
+import type { Surges } from './surge.js';
+import { reportSurges } from './surge-report.js';
 
 const security = [{ bearerAuth: [] }];
 const errors = { 400: errorResponseSchema, 401: errorResponseSchema, 403: errorResponseSchema };
 
-export function dispatchRoutes(db: Database, tracking: TrackingSignals): FastifyPluginCallbackZod {
+export function dispatchRoutes(
+  db: Database,
+  tracking: TrackingSignals,
+  locations: LocationStore,
+  surges: Surges | null,
+): FastifyPluginCallbackZod {
   return (app, _options, done) => {
     app.get(
       '/api/riders/:id/offers',
@@ -56,6 +64,22 @@ export function dispatchRoutes(db: Database, tracking: TrackingSignals): Fastify
         tracking.orderChanged(orderId, 'rider_assigned');
         return findOrder(db, request.user, orderId);
       },
+    );
+
+    app.get(
+      '/api/admin/surge',
+      {
+        onRequest: requireRole('admin'),
+        schema: {
+          tags: ['riders'],
+          summary: 'Show where a surge is going on',
+          description:
+            'A surge starts when at least 5 orders near a restaurant wait without an offer and the riders nearby cannot take them all. Until they all have an offer, the oldest go first and riders up to 8 km away are asked too.',
+          security,
+          response: { 200: surgeReportSchema, 401: errorResponseSchema, 403: errorResponseSchema },
+        },
+      },
+      () => reportSurges(db, locations, surges),
     );
     done();
   };

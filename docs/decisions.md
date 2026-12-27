@@ -107,6 +107,19 @@ this is true:
 Batching only changes who is asked. The row locks, the second count of the rider's load and the unique
 index that prevent double assignment are the same code for every offer.
 
+## Surges
+
+On by default, `SURGE_ENABLED=false` turns it off. A surge starts at a restaurant when at least 5
+READY orders within 5 km wait without an offer, and they outnumber the free places of the riders
+within 5 km. `GET /api/admin/surge` shows it, and the log says when it starts and ends.
+
+- **Oldest first.** A job for one order runs a sweep instead, so a new order cannot overtake.
+- **Riders from farther away.** The radius is 6 km at once, 7 km after 10 seconds and 8 km after 20. The nearest rider still comes first.
+- **It ends when no order nearby is left without an offer,** not as soon as fewer than 5 wait. Otherwise it would switch on and off around 5, and the last orders of a long queue would lose the riders it found for them.
+- **The state is one Redis hash,** so two servers see the same surge and only one of them logs it. If Redis loses it, the next sweep finds the same queue and starts it again.
+- **It only changes who is asked, and in what order.** The 30 seconds, the capacity and the locks are the same code as always.
+- **It looks far only when it can matter:** with fewer than 5 waiting orders and no surge, a sweep does the same work as before.
+
 ## Live tracking
 
 - **Server-Sent Events, not WebSockets.** Updates only go one way, browsers reconnect by themselves, and it is ordinary HTTP.

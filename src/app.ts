@@ -17,6 +17,7 @@ import { visitRoutes } from './modules/demo/visits.routes.js';
 import { Visits } from './modules/demo/visits.js';
 import type { DispatchSignals } from './modules/dispatch/dispatch-queue.js';
 import { dispatchRoutes } from './modules/dispatch/dispatch.routes.js';
+import type { Surges } from './modules/dispatch/surge.js';
 import { evalRoutes } from './modules/eval/eval.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import type { LocationStore } from './modules/locations/location-store.js';
@@ -98,6 +99,8 @@ export interface AppDependencies {
   redis: Redis;
   locations: LocationStore;
   dispatch: DispatchSignals;
+  /** Null when surges are switched off. */
+  surges: Surges | null;
   tracking: Tracking;
   assistant: Assistant;
   /** Folder of the built frontend. Left out when only the API should be served. */
@@ -106,7 +109,17 @@ export interface AppDependencies {
 
 export async function registerRoutes(
   app: FastifyInstance,
-  { config, db, redis, locations, dispatch, tracking, assistant, webRoot }: AppDependencies,
+  {
+    config,
+    db,
+    redis,
+    locations,
+    dispatch,
+    surges,
+    tracking,
+    assistant,
+    webRoot,
+  }: AppDependencies,
 ): Promise<void> {
   // Swagger only sees routes that are registered after it.
   await app.register(swagger, {
@@ -165,7 +178,7 @@ export async function registerRoutes(
   await app.register(orderRoutes({ db, locations, dispatch, tracking }));
   await app.register(trackingRoutes(db, tracking));
   await app.register(locationRoutes(db, locations, dispatch));
-  await app.register(dispatchRoutes(db, tracking));
+  await app.register(dispatchRoutes(db, tracking, locations, surges));
   await app.register(supportRoutes(db, locations, assistant, limiter));
   await app.register(paymentRoutes(db, config.paymentWebhookSecret));
   if (config.evalHooksEnabled) {

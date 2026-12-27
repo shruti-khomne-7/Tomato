@@ -23,6 +23,7 @@ describe('loadConfig', () => {
       dispatchRadiusKm: 5,
       offerSeconds: 30,
       batchingEnabled: true,
+      surgeEnabled: true,
       gemini: null,
       admin: null,
     });
