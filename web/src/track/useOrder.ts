@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react';
 import type { TrackedOrder } from '../../../src/modules/orders/orders.schema.js';
 import { isFinished, type LiveUpdate } from './describeOrder.js';
 import { type Following, receive } from './following.js';
-import type { Ticket } from './ticket.js';
+
+/** What it takes to follow an order. */
+export interface Ticket {
+  orderId: string;
+  token: string;
+}
 
 const RETRY_MS = 3_000;
 /** The server sends something at least every 15 seconds. This much silence means a dead line. */

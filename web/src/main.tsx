@@ -1,4 +1,5 @@
 import '@fontsource-variable/anek-latin/wdth.css';
+import '@fontsource-variable/baloo-2/wght.css';
 import './tokens.css';
 import './base.css';
 import { StrictMode } from 'react';

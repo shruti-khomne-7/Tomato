@@ -1,0 +1,541 @@
+/* The restaurant and its menu */
+.shop {
+  background: var(--ink);
+  color: var(--card);
+}
+
+.shop-in {
+  max-inline-size: 72rem;
+  position: relative;
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-5) var(--space-5);
+}
+
+/* Three dishes on the counter, sunk into the edge. */
+.shop-dishes {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: var(--space-5);
+  display: flex;
+  block-size: 7.5rem;
+  overflow: hidden;
+}
+
+.shop h1 {
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+}
+
+.shop-facts {
+  margin-block-start: var(--space-3);
+  font-weight: 600;
+}
+
+.menu-page {
+  padding-block-end: 8rem;
+}
+
+.menu {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: var(--space-4);
+}
+
+.dish {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.dish h3 {
+  font-size: var(--text-l);
+}
+
+.dish-price {
+  margin-block-end: var(--space-2);
+  font-weight: 650;
+}
+
+.dish-side {
+  display: grid;
+  flex: none;
+  justify-items: center;
+}
+
+.dish-picture {
+  display: block;
+}
+
+.dish-add {
+  min-inline-size: 6.5rem;
+  margin-block-start: -0.75rem;
+  border-color: var(--tomato-deep);
+  color: var(--tomato-deep);
+}
+
+.dish-count {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 2.75rem;
+  background: var(--tomato);
+  border-radius: var(--round-s);
+  color: var(--white);
+  font-weight: 700;
+}
+
+.dish-count button {
+  inline-size: 2.5rem;
+  min-block-size: 2.75rem;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: var(--text-l);
+}
+
+.flying {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.cart {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 5;
+  background: var(--tomato);
+  color: var(--white);
+}
+
+.cart[data-open='false'] {
+  background: var(--card);
+  border-block-start: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.cart-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding: var(--space-3) var(--space-5);
+}
+
+.cart-total {
+  font-family: var(--font-head);
+  font-size: var(--text-xl);
+  line-height: 1;
+}
+
+.cart-button {
+  border-color: var(--white);
+}
+
+.cart-problem:not(:empty) {
+  padding: var(--space-2) var(--space-5) var(--space-3);
+  background: var(--ink);
+  color: var(--white);
+  text-align: center;
+}
+
+/* Several orders at once */
+.my-orders {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.my-orders ul {
+  display: flex;
+  gap: var(--space-2);
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding: var(--space-3) var(--space-5) 0;
+}
+
+.my-orders button {
+  min-block-size: 2.5rem;
+  padding-inline: var(--space-4);
+  background: none;
+  border: 1.5px solid var(--line);
+  border-radius: var(--round-s);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.my-orders [aria-pressed='true'] {
+  background: var(--plum-soft);
+  border-color: var(--plum);
+  color: var(--plum);
+  font-weight: 650;
+}
+
+/* Following the order */
+.tracking {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.tracking-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.arrival {
+  padding: var(--space-5);
+}
+
+.arrival-words {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.arrival-eta {
+  font-family: var(--font-head);
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+
+.arrival-figure {
+  font-size: var(--text-eta);
+  font-weight: 800;
+  line-height: 0.9;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-block-start: var(--space-4);
+}
+
+.actions-note {
+  flex-basis: 100%;
+  font-size: var(--text-s);
+}
+
+.rider-card {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-4) var(--space-5);
+  animation: rise var(--calm) var(--ease);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+.timeline {
+  padding: var(--space-5);
+}
+
+.timeline ol {
+  margin-block-start: var(--space-4);
+}
+
+.timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  padding-block-end: var(--space-4);
+  color: var(--ink-soft);
+}
+
+.timeline li:last-child {
+  padding-block-end: 0;
+}
+
+/* The way to the next step, and the step itself. Both fill when the status changes. */
+.timeline li:not(:last-child)::before,
+.timeline li:not(:last-child)::after {
+  position: absolute;
+  inset-block: 1.4rem -0.1rem;
+  inset-inline-start: 0.65rem;
+  inline-size: 0.2rem;
+  background: var(--line);
+  content: '';
+}
+
+.timeline li:not(:last-child)::after {
+  background: var(--tomato);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform var(--calm) var(--ease);
+}
+
+.timeline li:has(+ .step-done)::after {
+  transform: none;
+}
+
+.step-mark {
+  position: relative;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 3px solid var(--line);
+  border-radius: 50%;
+}
+
+.step-mark::after {
+  position: absolute;
+  inset: -3px;
+  background: var(--tomato);
+  border-radius: 50%;
+  content: '';
+  transform: scale(0);
+  transition: transform var(--calm) var(--ease) 120ms;
+}
+
+.timeline .step-done {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.step-done .step-mark::after {
+  transform: none;
+}
+
+.step-done:last-child .step-mark::after {
+  background: var(--leaf);
+}
+
+.timeline .step-cancelled {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.step-cancelled .step-mark {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+/* Delivered */
+.celebration {
+  position: relative;
+  inline-size: max-content;
+  margin-block: var(--space-3);
+}
+
+.celebration svg {
+  animation: land 400ms var(--ease) both;
+}
+
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: translateY(-2rem) scale(0.6);
+  }
+}
+
+.seed {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  background: var(--leaf);
+  border-radius: 50%;
+  opacity: 0;
+  animation: burst 400ms ease-out 250ms;
+}
+
+.seed:nth-child(odd) {
+  background: var(--tomato);
+}
+
+@keyframes burst {
+  from {
+    opacity: 1;
+    transform: rotate(var(--turn)) translateX(2rem);
+  }
+
+  to {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateX(5rem);
+  }
+}
+
+.seed-0 {
+  --turn: 10deg;
+}
+
+.seed-1 {
+  --turn: 55deg;
+}
+
+.seed-2 {
+  --turn: 100deg;
+}
+
+.seed-3 {
+  --turn: 145deg;
+}
+
+.seed-4 {
+  --turn: 190deg;
+}
+
+.seed-5 {
+  --turn: 235deg;
+}
+
+.seed-6 {
+  --turn: 280deg;
+}
+
+.seed-7 {
+  --turn: 325deg;
+}
+
+/* Support is the purple corner of the app */
+.support {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.support h2 {
+  color: var(--plum);
+}
+
+.talk {
+  display: grid;
+  gap: var(--space-4);
+  max-block-size: 24rem;
+  overflow-y: auto;
+}
+
+.said {
+  inline-size: fit-content;
+  max-inline-size: 90%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--round-s);
+}
+
+.said-you {
+  margin-inline-start: auto;
+  background: var(--plum);
+  color: var(--white);
+}
+
+.said-support {
+  margin-block-start: var(--space-2);
+  background: var(--plum-soft);
+}
+
+.said-source {
+  margin-block-start: var(--space-1);
+  color: var(--plum);
+  font-size: var(--text-s);
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.suggestions button {
+  min-block-size: 2.5rem;
+  padding: var(--space-1) var(--space-3);
+  background: none;
+  border: 1.5px solid var(--plum);
+  border-radius: var(--round-s);
+  color: var(--plum);
+  cursor: pointer;
+  text-align: start;
+}
+
+.suggestions button:hover {
+  background: var(--plum-soft);
+}
+
+.support form {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.support input {
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--white);
+  border: 1.5px solid var(--ink-soft);
+  border-radius: var(--round-s);
+  color: var(--ink);
+}
+
+.support-send {
+  background: var(--plum);
+  border-color: var(--plum);
+  color: var(--white);
+}
+
+.support-send:hover {
+  background: var(--ink);
+}
+
+.facts {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--line);
+}
+
+.facts dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin-block-start: var(--space-2);
+}
+
+.facts dt {
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 56rem) {
+  .shop-dishes {
+    display: none;
+  }
+
+  .tracking {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 44rem) {
+  .shop-in,
+  .cart-in {
+    padding-inline: var(--space-4);
+  }
+
+  .shop-in {
+    padding-block: var(--space-5) var(--space-4);
+  }
+
+  .my-orders ul {
+    padding-inline: var(--space-4);
+  }
+
+  .arrival,
+  .support,
+  .timeline {
+    padding: var(--space-4);
+  }
+}

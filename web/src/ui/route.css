@@ -1,0 +1,84 @@
+/* --covered runs from 0 to 1. Only transforms move, so it stays smooth on a cheap phone. */
+.route {
+  overflow-x: clip;
+  padding: var(--space-7) 2.25rem var(--space-3);
+}
+
+.route-line {
+  position: relative;
+  block-size: 10px;
+  background: var(--line);
+  border-radius: 5px;
+}
+
+.route-covered {
+  position: absolute;
+  inset: 0;
+  background: var(--tomato);
+  border-radius: inherit;
+  transform: scaleX(var(--covered));
+  transform-origin: left;
+  transition: transform 1s linear;
+}
+
+.route-done .route-covered {
+  background: var(--leaf);
+}
+
+.route-stale .route-covered {
+  background: var(--ink-soft);
+}
+
+.route-stop {
+  position: absolute;
+  inset-block-end: 6px;
+  transform: translateX(-50%);
+}
+
+.route-shop {
+  inset-inline-start: calc(var(--shop) * 100%);
+}
+
+.route-home {
+  inset-inline-start: 100%;
+}
+
+/* As wide as the line, so moving it by a share of itself moves the rider along the line. */
+.route-carrier {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 4px;
+  transform: translateX(calc(var(--covered) * 100%));
+  transition: transform 1s linear;
+}
+
+.route-rider {
+  display: block;
+  inline-size: max-content;
+  transform: translateX(-50%);
+}
+
+.route-stale .route-rider {
+  opacity: 0.45;
+}
+
+.route-names {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: var(--space-3);
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}
+
+.route-names span:last-child {
+  inline-size: 3rem;
+  margin-inline-end: -1.5rem;
+  text-align: center;
+}
+
+.route-name-shop {
+  position: absolute;
+  inset-inline-start: calc(var(--shop) * 100%);
+  transform: translateX(-50%);
+}

@@ -1,34 +1,36 @@
 /*
  * Design tokens. Every colour, size and space in the app comes from here.
  *
- * The idea is ripeness: an order's colour runs from green to red as its promised time is used up.
- * Red therefore only ever means "late". Other problems are shown with words and weight.
+ * Tomato red is the brand: main buttons, active steps and the rider's route. Purple is a hint, for
+ * support, batched orders and selections. Because red is the brand, late is amber plus the word
+ * "Late". Contrast is at least 4.5 for text on both the page and the cards.
  */
 :root {
-  /* Structure */
-  --vine: #17362b; /* text, strong rules */
-  --stem: #4a6158; /* secondary text */
-  --rule: #a9b8b2; /* thin rules, never text */
-  --steel: #e6ebea; /* page, the steel counter where orders wait */
-  --plate: #ffffff; /* raised reading surface */
+  --page: #efeae2;
+  --card: #faf7f2;
+  --line: #ddd5c9;
+  --ink: #2b2523;
+  --ink-soft: #655a53;
 
-  /* Ripeness. Contrast on steel: green 5.4, turning text 4.9, ripe 4.7 */
-  --green: #1f6b45; /* plenty of time */
-  --turning: #e0a100; /* most of the time is used. For marks only, too light for text */
-  --turning-text: #8a5a00;
-  --ripe: #c42a16; /* late */
+  --tomato: #d3361f; /* surfaces and marks. White on it: 4.9 */
+  --tomato-deep: #ae2a16; /* red text on the page: 5.6 */
+  --plum: #6b4e8e;
+  --plum-soft: #eae3f1;
+  --leaf: #2a6e3a; /* delivered */
+  --leaf-soft: #dcebd9;
+  --amber: #7d4c00; /* late, always with the word */
+  --amber-soft: #fae3b4;
+  --white: #ffffff;
 
-  /* One family, three widths */
-  --font: 'Anek Latin Variable', 'Segoe UI', system-ui, sans-serif;
-  --width-name: 125%;
-  --width-read: 100%;
-  --width-figure: 75%;
+  --font-head: 'Baloo 2 Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Anek Latin Variable', 'Segoe UI', system-ui, sans-serif;
 
-  --text-s: 0.875rem;
-  --text-m: 1rem;
-  --text-l: 1.25rem;
-  --text-xl: 1.75rem;
-  --text-figure: 2.75rem;
+  --text-s: 0.9375rem;
+  --text-m: 1.0625rem;
+  --text-l: 1.3125rem;
+  --text-xl: 1.875rem;
+  --text-2xl: 2.75rem;
+  --text-eta: clamp(4.5rem, 12vw, 7rem);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -37,4 +39,10 @@
   --space-5: 1.5rem;
   --space-6: 2.5rem;
   --space-7: 4rem;
+
+  --round-s: 0.625rem; /* controls */
+  --round-l: 1.25rem; /* things you pick up: dishes, tickets, offers */
+  --quick: 180ms;
+  --calm: 380ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 }

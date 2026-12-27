@@ -23,6 +23,8 @@ export const LIMITS = {
   support: { name: 'support', requests: 30, seconds: 60 },
   /** Demo orders started from one address. Each takes about a minute of pings. */
   demo: { name: 'demo', requests: 6, seconds: 60 },
+  /** Showcase visits started from one address. A jury may share one. */
+  visit: { name: 'visit', requests: 20, seconds: 600 },
 } as const satisfies Record<string, Limit>;
 
 /** Counts one request, and starts the clock with the first one. Both in one step. */

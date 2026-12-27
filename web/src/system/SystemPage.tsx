@@ -14,7 +14,7 @@ function headlineFor(state: HealthState): string {
 export function SystemPage() {
   const state = useHealth();
   useEffect(() => {
-    document.title = 'System | Tomato Live';
+    document.title = 'System | Tomato';
   }, []);
 
   return (

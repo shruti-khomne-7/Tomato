@@ -15,7 +15,7 @@ import { type Injected, silentLog, testConfig } from './helpers.js';
 export async function resetState(): Promise<void> {
   const db = createDatabase(TEST_DATABASE_URL, silentLog());
   await migrate(db);
-  await db.query('TRUNCATE users, webhook_events CASCADE');
+  await db.query('TRUNCATE users, webhook_events, demo_visits CASCADE');
   await db.end();
   const redis = await connectRedis(TEST_REDIS_URL, silentLog(), { offlineQueue: false });
   await redis.flushdb();
