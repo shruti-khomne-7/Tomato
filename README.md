@@ -1,6 +1,4 @@
-# 🍅 Tomato Live
-
-[![CI](https://github.com/shruti-khomne-7/Tomato/actions/workflows/ci.yml/badge.svg)](https://github.com/shruti-khomne-7/Tomato/actions/workflows/ci.yml)
+# Tomato Live
 
 Order dispatch and live rider tracking for a city that orders food 50,000 times a day.
 
@@ -86,3 +84,17 @@ Repeat the contest load against the live server:
 ```sh
 npx tsx scripts/simulate.ts --contest --url https://tomato-production-ad893690.up.railway.app --secret whsec_aiopen_r2_test
 ```
+
+## Test logins
+
+Open the [live app](https://tomato-production-ad893690.up.railway.app) and click Customer, Restaurant, a Rider or Operations. There is no password: every visitor gets private sample accounts that use the real API.
+
+For the API, `POST /api/eval/actors` creates test users and returns their tokens.
+
+## AI usage log
+
+| Tool | Used for |
+|---|---|
+| Claude | Planning the steps, reviewing results, documentation and diagrams |
+| Claude Code | Writing the code and tests, race and load testing, comparing the result with the brief |
+| Gemini | Inside the product: wording support answers from real order data |
