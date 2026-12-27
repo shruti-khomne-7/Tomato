@@ -78,30 +78,13 @@ The brief asks for an order API, a dispatch worker driven by a queue and never i
 
 ## Architecture
 
-The animation follows one order in nine numbered steps, from the first tap to the door.
+![Architecture of Tomato Live: one order in six steps, through one Node.js app, PostgreSQL and Redis](docs/architecture.svg)
 
-![Architecture of Tomato Live: people on the left, one Node.js app with its modules in the middle, PostgreSQL and Redis on the right. Nine numbered steps follow one order](docs/architecture.svg)
+- **PostgreSQL is the truth.** Orders, offers, payments and rider load, protected by row locks and constraints.
+- **Redis is the speed.** Job queue, rider positions and live updates. If it restarts empty, no order is lost.
+- **The queue does the dispatching,** never the HTTP request. A sweep every 3 seconds picks up anything missed.
 
-| Step | What happens | Code |
-|---|---|---|
-| 1 | The customer orders. Token, input and `Idempotency-Key` are checked, and the order is stored once | [orders](src/modules/orders) |
-| 2 | The payment provider sends a signed event. The order is marked paid | [payments](src/modules/payments) |
-| 3 | The restaurant accepts, then marks `READY`. A job goes into the queue and the request returns at once | [orders](src/modules/orders), [dispatch-queue.ts](src/modules/dispatch/dispatch-queue.ts) |
-| 4 | The worker takes the job and asks Redis for the nearest online riders | [worker](src/worker), [locations](src/modules/locations) |
-| 5 | It locks the order and a rider with room, and makes one 30-second offer. A timer job moves it on | [dispatch](src/modules/dispatch) |
-| 6 | The rider accepts. One transaction decides, so only one rider can win | [offers.service.ts](src/modules/dispatch/offers.service.ts) |
-| 7 | The rider's phone pings every 5 seconds. Only Redis is written | [location-store.ts](src/modules/locations/location-store.ts) |
-| 8 | Pub/sub wakes the customer's stream, which sends the position, status and a new ETA | [tracking](src/modules/tracking) |
-| 9 | Support reads the facts with tools. AI words them, and the answer is checked | [support](src/modules/support) |
-
-**Two stores, two jobs.**
-
-- **PostgreSQL is the truth:** orders, offers, payments, rider load and every status change. The rules that must never break are constraints there, so no code path can get around them.
-- **Redis is the speed:** rider positions, the job queue and messages to the live streams. If Redis restarts empty, no order, offer or payment is lost. Positions return with the next pings, and a sweep every 3 seconds finds waiting orders in Postgres.
-
-**One deployable, clear modules.** The API and the worker share only the database and Redis, so they can also be deployed apart.
-
-**Stack:** Node.js 22, TypeScript (strict), Fastify, Zod, PostgreSQL 18, Redis 8.2, BullMQ, Vitest, React, Docker, Railway.
+**Stack:** Node.js 22, TypeScript, Fastify, PostgreSQL 18, Redis 8.2, BullMQ, React, Docker, Railway.
 
 ## The three hard questions
 
