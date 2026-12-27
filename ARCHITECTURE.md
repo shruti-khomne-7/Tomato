@@ -2,7 +2,41 @@
 
 One Node.js app holds the HTTP API, the dispatch worker and the live tracking gateway, in separate modules. **Postgres is the source of truth. Redis is for speed.**
 
-![Architecture of Tomato Live: people and systems on the left, one Node.js app in the middle, PostgreSQL and Redis on the right. Numbers 1 to 9 follow one order](docs/system-architecture.svg)
+```mermaid
+flowchart TD
+  customer["Customer"]
+  restaurant["Restaurant"]
+  provider["Payment provider"]
+  orders["Orders"]
+  payments["Payments"]
+  queue["Redis queue"]
+  worker["Dispatch worker"]
+  rider["Rider"]
+  locations["Rider locations"]
+  positions["Redis positions"]
+  postgres["PostgreSQL"]
+  tracking["Live tracking"]
+  support["AI support"]
+  screen["Customer screen"]
+
+  customer -->|"places order"| orders
+  restaurant -->|"food is READY"| orders
+  provider -->|"signed event"| payments
+  orders -->|"adds a job"| queue
+  orders -->|"saves once"| postgres
+  payments -->|"marks paid"| postgres
+  queue -->|"next job"| worker
+  worker -->|"30-second offer"| rider
+  rider -->|"accepts, one wins"| postgres
+  rider -->|"ping every 5 s"| locations
+  locations -->|"newest only"| positions
+  positions -->|"nearest riders"| worker
+  positions -->|"pub/sub"| tracking
+  postgres -->|"status"| tracking
+  postgres -->|"facts"| support
+  tracking -->|"rider and ETA"| screen
+  support -->|"checked answer"| screen
+```
 
 | Module | Job |
 |---|---|
