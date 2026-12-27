@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { Link } from '../router.js';
 import { Tomato } from '../ui/Logo.js';
 import { NextStep } from '../visit/NextStep.js';
@@ -11,6 +11,13 @@ const MORE: { path: string; name: string }[] = [{ path: '/system', name: 'System
 /** The frame every page sits in. The roles appear once a visit is open. */
 export function Layout({ path, children }: { path: string; children: ReactNode }) {
   const { visit, isConnected } = useVisit();
+  const roles = useRef<HTMLElement>(null);
+  // On a phone the tabs scroll sideways. The current one is always in view.
+  useEffect(() => {
+    roles.current
+      ?.querySelector('[aria-current]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [path]);
   const current = (to: string) => (to === path ? 'page' : undefined);
   return (
     <>
@@ -39,7 +46,7 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
           </nav>
         </div>
         {visit && (
-          <nav aria-label="Logged in as" className="roles">
+          <nav aria-label="Logged in as" className="roles" ref={roles}>
             <ul>
               {ROLES.map(({ path: to, tab }) => (
                 <li key={to}>

@@ -14,7 +14,7 @@ export function nextStep(orders: VisitOrder[], cast: Cast): Next {
   const order = orders.find(({ status }) => status !== 'DELIVERED' && status !== 'CANCELLED');
   const riderPath = (id: string | undefined) => {
     const index = cast.riders.findIndex((rider) => rider.id === id);
-    return { name: riderName(index), path: `/rider/${index + 1}` };
+    return { name: `${riderName(index)} (Rider ${index + 1})`, path: `/rider/${index + 1}` };
   };
   if (!order) return { text: 'Start with an order from the customer', path: '/customer' };
   if (!order.paid) return { text: 'The customer still has to pay', path: '/customer' };
@@ -49,7 +49,7 @@ export function NextStep() {
         <strong>Next:</strong> {text}
       </p>
       <Link className="button" href={path}>
-        Be {role.path.startsWith('/rider') ? role.name : `the ${role.name.toLowerCase()}`}
+        Be {role.path.startsWith('/rider') ? role.tab : `the ${role.name.toLowerCase()}`}
       </Link>
     </div>
   );

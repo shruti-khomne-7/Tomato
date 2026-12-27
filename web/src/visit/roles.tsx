@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Person, Shop } from '../ui/Drawings.js';
+import { Person, Scooter, Shop } from '../ui/Drawings.js';
+import { RIDER_NAMES } from './names.js';
 
 export interface RoleLink {
   path: string;
@@ -26,4 +27,11 @@ export const ROLES: RoleLink[] = [
     does: 'Accept orders, cook, mark them ready, cancel',
     drawing: <Shop size={44} />,
   },
+  ...RIDER_NAMES.map((rider, index) => ({
+    path: `/rider/${index + 1}`,
+    name: `Rider ${index + 1}, ${rider}`,
+    tab: `Rider ${index + 1}`,
+    does: `Go online, get offers, accept, deliver`,
+    drawing: <Scooter size={56} />,
+  })),
 ];

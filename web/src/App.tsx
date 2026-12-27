@@ -2,6 +2,7 @@ import { type ReactNode, useEffect } from 'react';
 import { CustomerPage } from './customer/CustomerPage.js';
 import { HomePage } from './home/HomePage.js';
 import { Layout } from './layout/Layout.js';
+import { RiderPage } from './rider/RiderPage.js';
 import { RestaurantPage } from './restaurant/RestaurantPage.js';
 import { navigate, usePath } from './router.js';
 import { SystemPage } from './system/SystemPage.js';
@@ -28,6 +29,14 @@ function pageFor(path: string): ReactNode {
       return (
         <NeedsVisit>
           <RestaurantPage />
+        </NeedsVisit>
+      );
+    case '/rider/1':
+    case '/rider/2':
+    case '/rider/3':
+      return (
+        <NeedsVisit>
+          <RiderPage key={path} index={Number(path.slice(-1)) - 1} />
         </NeedsVisit>
       );
     case '/system':
