@@ -167,13 +167,13 @@
   font-weight: 700;
 }
 
-/* The 5 km around the restaurant are darker. */
+/* The restaurant is on the left. The 5 km around it are darker. */
 .lane {
   position: relative;
   display: block;
   block-size: 8px;
   margin: 1.75rem 1rem 0;
-  background: linear-gradient(to right, var(--line) 25%, var(--ink-soft) 25% 75%, var(--line) 75%);
+  background: linear-gradient(to right, var(--ink-soft) 50%, var(--line) 50%);
   border-radius: 4px;
 }
 
@@ -193,10 +193,6 @@
 
 .around {
   overflow-x: clip;
-}
-
-.lane-shop {
-  justify-self: center;
 }
 
 .places {

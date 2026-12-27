@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 import type { VisitOrder } from '../../../src/modules/demo/visits.schema.js';
 import type { OrderStatus } from '../../../src/modules/orders/orders.schema.js';
 import { Link } from '../router.js';
-import { RESTAURANT_NAME, riderName } from '../visit/names.js';
+import { inColours, KITCHENS, kitchenAt, kitchenIndex, riderName } from '../visit/names.js';
 import { setStatus } from '../visit/playOrder.js';
 import { useOpenVisit } from '../visit/VisitProvider.js';
 import './restaurant.css';
@@ -18,14 +18,39 @@ const COLUMNS: { title: string; empty: string; holds: OrderStatus[] }[] = [
 const time = new Intl.DateTimeFormat('en-IN', { timeStyle: 'short' });
 
 export function RestaurantPage() {
-  const { orders, isConnected } = useOpenVisit();
+  const { visit, orders: all, isConnected } = useOpenVisit();
+  /** Until the visitor chooses, the restaurant with the newest open order. */
+  const [chosen, setChosen] = useState<number | null>(null);
   useEffect(() => {
     document.title = 'Restaurant | Tomato';
   }, []);
+  const indexOf = (order: VisitOrder) => kitchenIndex(visit.cast, order.restaurant_id);
+  const newest = all?.find(({ status }) => status !== 'DELIVERED' && status !== 'CANCELLED') ?? all?.[0];
+  const shown = chosen ?? (newest ? indexOf(newest) : 0);
+  const kitchen = kitchenAt(shown);
+  const orders = all?.filter((order) => indexOf(order) === shown);
+  const waiting = (index: number) =>
+    all?.filter((order) => indexOf(order) === index && ['PLACED', 'ACCEPTED'].includes(order.status)).length ?? 0;
 
   return (
     <div className="page kitchen">
-      <h1>{RESTAURANT_NAME}, orders</h1>
+      <div role="group" aria-label="Restaurant" className="kitchens">
+        {KITCHENS.map(({ name, colour }, index) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={index === shown}
+            style={inColours(colour) as CSSProperties}
+            onClick={() => {
+              setChosen(index);
+            }}
+          >
+            {name}
+            {waiting(index) > 0 && <span className="kitchens-count">{waiting(index)} to do</span>}
+          </button>
+        ))}
+      </div>
+      <h1>{kitchen.name}, orders</h1>
       {!orders && (
         <p className="soft" role="status">
           {isConnected ? 'Reading the orders.' : 'The server is not answering. Trying again.'}
@@ -95,11 +120,13 @@ function Ticket({ order, all }: { order: VisitOrder; all: VisitOrder[] }) {
   const [busy, setBusy] = useState<OrderStatus | null>(null);
   const [refused, setRefused] = useState<{ status: number; problem: string } | null>(null);
 
+  const { token } = visit.cast.restaurants[kitchenIndex(visit.cast, order.restaurant_id)] ?? visit.cast.restaurant;
+
   const move = async (status: OrderStatus) => {
     if (busy) return;
     setBusy(status);
     setRefused(null);
-    const reply = await setStatus(order.id, status, visit.cast.restaurant.token);
+    const reply = await setStatus(order.id, status, token);
     if (!reply.ok) setRefused({ status: reply.status, problem: reply.problem ?? '' });
     await refresh();
     setBusy(null);

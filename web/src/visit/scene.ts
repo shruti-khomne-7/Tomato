@@ -2,7 +2,8 @@ import type { Cast, VisitOrder, VisitState } from '../../../src/modules/demo/vis
 import type { Order } from '../../../src/modules/orders/orders.schema.js';
 import { call, type Reply, wait } from '../api.js';
 import { Fleet, type Spot } from './fleet.js';
-import { placeAt } from './names.js';
+import type { Point } from '../../../src/modules/demo/town.js';
+import { placeOf } from './names.js';
 import { acceptOffer, pay, setStatus } from './playOrder.js';
 
 /** Thrown when the visitor leaves, to end a scene quietly. */
@@ -74,23 +75,23 @@ export class Scene {
     return this.cast.riders.findIndex(({ id }) => id === riderId);
   }
 
-  /** A new order for a customer this many km north. Only placed, not paid. */
-  async place(km: number, item = 'Tomato rice'): Promise<Order> {
+  /** A new order for a customer who lives there. Only placed, not paid. */
+  async place(home: Point, item = 'Tomato rice'): Promise<Order> {
     const reply = await call<Order>('POST', '/api/orders', {
       token: this.cast.customer.token,
       headers: { 'idempotency-key': crypto.randomUUID() },
       body: {
         restaurant_id: this.cast.restaurant.id,
         items: [{ name: item, quantity: 1, price: 140 }],
-        delivery: placeAt(this.cast.restaurant_location, km),
+        delivery: placeOf(this.cast, home),
       },
     });
     return needed(reply, 'The order was not placed');
   }
 
   /** The same, paid, cooked and ready to be collected. */
-  async readyOrder(km: number, item?: string): Promise<Order> {
-    const order = await this.place(km, item);
+  async readyOrder(home: Point, item?: string): Promise<Order> {
+    const order = await this.place(home, item);
     needed(await pay(this.key, order.id), 'The payment did not work');
     for (const status of ['ACCEPTED', 'READY']) {
       needed(await setStatus(order.id, status, this.cast.restaurant.token), `${status} was refused`);

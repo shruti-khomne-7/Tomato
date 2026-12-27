@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import { locationSchema } from '../../shared/location.js';
 import { orderStatusSchema } from '../orders/orders.schema.js';
+import { RESTAURANTS_AT } from './town.js';
 
 const personSchema = z.object({ id: z.uuid(), token: z.string() });
 
 export const castSchema = z.object({
   customer: personSchema,
-  restaurant: personSchema,
+  restaurant: personSchema.describe('The first of the restaurants'),
+  restaurants: z.array(personSchema.extend({ location: locationSchema })),
   riders: z.array(personSchema),
   restaurant_location: locationSchema,
 });
@@ -20,6 +22,7 @@ export const newVisitSchema = z.object({
 export const castRequestSchema = z.object({
   riders: z.int().min(0).max(3).default(3),
   capacity: z.int().min(1).max(2).default(2),
+  restaurants: z.int().min(1).max(RESTAURANTS_AT.length).default(1),
 });
 
 export const visitStateSchema = z.object({

@@ -7,7 +7,8 @@ export interface SavedVisit {
   spots: Spot[];
 }
 
-const NAME = 'tomato.visit';
+/** The number changes with the shape, so what an older version saved is never read. */
+const NAME = 'tomato.visit.2';
 /** Used alone when the browser does not allow storage. */
 let inMemory: string | null = null;
 

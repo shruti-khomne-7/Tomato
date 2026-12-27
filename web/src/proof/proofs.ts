@@ -1,6 +1,8 @@
 import type { PaymentEvidence } from '../../../src/modules/demo/visits.schema.js';
 import { call } from '../api.js';
-import { placeAt } from '../visit/names.js';
+import type { Point } from '../../../src/modules/demo/town.js';
+import { HOME } from '../town/plan.js';
+import { KITCHENS, placeOf, southOf } from '../visit/names.js';
 import { Scene } from '../visit/scene.js';
 
 /** One request as it was sent, and the answer as it came back. */
@@ -17,12 +19,16 @@ export interface Exchange {
 
 export interface Prover {
   key: string;
-  openScene: (kms: number[], capacity: number) => Promise<Scene>;
+  openScene: (riders: Point[], capacity: number) => Promise<Scene>;
   /** Says what is going on while there is nothing to show yet. */
   tell: (text: string) => void;
   show: (exchange: Exchange) => void;
   check: (text: string, isRight: boolean) => void;
 }
+
+/** Where the riders stand: 300 m and 1 km from the restaurant. */
+const BESIDE = southOf(KITCHENS[0].at, 0.3);
+const FARTHER = southOf(KITCHENS[0].at, 1);
 
 type Sent = Omit<Exchange, 'status' | 'answer'> & { token?: string };
 
@@ -41,7 +47,7 @@ async function send({ show }: Prover, request: Sent, isShown = true) {
 const orderBody = (scene: Scene) => ({
   restaurant_id: scene.cast.restaurant.id,
   items: [{ name: 'Tomato rice', quantity: 1, price: 140 }],
-  delivery: placeAt(scene.cast.restaurant_location, 2),
+  delivery: placeOf(scene.cast, HOME),
 });
 
 export async function sameOrderTwice(prover: Prover): Promise<void> {
@@ -67,7 +73,7 @@ export async function sameOrderTwice(prover: Prover): Promise<void> {
 
 export async function illegalChange(prover: Prover): Promise<void> {
   const scene = await prover.openScene([], 1);
-  const order = await scene.place(2);
+  const order = await scene.place(HOME);
   const reply = await send(prover, {
     method: 'POST',
     path: `/api/orders/${order.id}/status`,
@@ -82,7 +88,7 @@ export async function illegalChange(prover: Prover): Promise<void> {
 
 export async function badPayments(prover: Prover): Promise<void> {
   const scene = await prover.openScene([], 1);
-  const order = await scene.place(2);
+  const order = await scene.place(HOME);
   const pay = async (kind: 'valid' | 'forged' | 'old') => {
     const reply = await call<PaymentEvidence>('POST', '/api/demo/visit/payments', {
       token: prover.key,
@@ -115,7 +121,7 @@ export async function badPayments(prover: Prover): Promise<void> {
 }
 
 export async function wrongPeople(prover: Prover): Promise<void> {
-  const scene = await prover.openScene([-0.3], 1);
+  const scene = await prover.openScene([BESIDE], 1);
   const request: Sent = {
     method: 'POST',
     path: '/api/orders',
@@ -136,7 +142,7 @@ export async function wrongPeople(prover: Prover): Promise<void> {
 }
 
 export async function silentRider(prover: Prover): Promise<void> {
-  const scene = await prover.openScene([-0.3], 1);
+  const scene = await prover.openScene([BESIDE], 1);
   scene.fleet.stop();
   const rider = scene.rider(0);
   await send(prover, {
@@ -144,7 +150,7 @@ export async function silentRider(prover: Prover): Promise<void> {
     path: `/api/riders/${rider.id}/location`,
     who: 'Rider',
     token: rider.token,
-    body: placeAt(scene.cast.restaurant_location, -0.3),
+    body: placeOf(scene.cast, BESIDE),
   });
   const startedAt = Date.now();
   const seconds = () => Math.round((Date.now() - startedAt) / 1000);
@@ -164,7 +170,7 @@ export async function silentRider(prover: Prover): Promise<void> {
     silentFor >= 59 && silentFor <= 64,
   );
   prover.tell('An order is ready now, right beside this rider');
-  await scene.readyOrder(2);
+  await scene.readyOrder(HOME);
   await scene.wait(4_000);
   const offers = await send(prover, {
     method: 'GET',
@@ -179,8 +185,8 @@ export async function silentRider(prover: Prover): Promise<void> {
 }
 
 export async function twoAcceptAtOnce(prover: Prover): Promise<void> {
-  const scene = await prover.openScene([-0.3, -1], 1);
-  const order = await scene.readyOrder(2);
+  const scene = await prover.openScene([BESIDE, FARTHER], 1);
+  const order = await scene.readyOrder(HOME);
   const first = await scene.offerFor(order.id);
   if (!first) throw new Error('Nobody was asked');
   const waiting = window.setInterval(() => {
@@ -219,11 +225,11 @@ export async function twoAcceptAtOnce(prover: Prover): Promise<void> {
 }
 
 export async function fullRider(prover: Prover): Promise<void> {
-  const scene = await prover.openScene([-0.3], 2);
+  const scene = await prover.openScene([BESIDE], 2);
   const rider = scene.rider(0);
-  for (const [index, km] of [1.8, 2, 2.2].entries()) {
+  for (const index of [0, 1, 2]) {
     prover.tell(`Order ${index + 1} of 3 is ready`);
-    const order = await scene.readyOrder(km);
+    const order = await scene.readyOrder(HOME);
     const offer = await scene.offerFor(order.id, index < 2 ? 12 : 6);
     if (index < 2) {
       if (!offer) throw new Error('The rider was not asked');

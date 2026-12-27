@@ -20,12 +20,19 @@
   --leaf-soft: #dcebd9;
   --amber: #7d4c00; /* late, always with the word */
   --amber-soft: #fae3b4;
+  --meat: #8b3a1c; /* the mark for food that is not vegetarian */
   --white: #ffffff;
 
-  /* The three sample restaurants. White on each: at least 5 */
+  /* The three sample restaurants: words in their colour, their front, and words on the front. */
   --shop-1: #8a5709;
+  --shop-1-front: #e3ab40; /* ink on it: 7.5 */
+  --shop-1-on: #2b2523;
   --shop-2: #6b4e8e;
+  --shop-2-front: #6b4e8e;
+  --shop-2-on: #ffffff;
   --shop-3: #2b6458;
+  --shop-3-front: #2b6458;
+  --shop-3-on: #ffffff;
 
   /* The town, in 3D and flat */
   --town-street: #cbbfb0;

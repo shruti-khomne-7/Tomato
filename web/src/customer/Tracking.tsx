@@ -205,7 +205,7 @@ function Actions(props: {
       )}
       {isPlaying && !isFinished(status) && (
         <p className="soft actions-note">
-          The kitchen and the rider now act by themselves, through the same API. The rider is about 25
+          The kitchen and the rider now act by themselves, through the same API. The rider is about 30
           times faster than a real one, so the minutes fall faster than a clock.
         </p>
       )}

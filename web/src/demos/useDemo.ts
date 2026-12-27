@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Spot } from '../visit/fleet.js';
+import type { Point } from '../../../src/modules/demo/town.js';
+import { type Spot, standingAt } from '../visit/fleet.js';
 import { Scene, SceneStopped } from '../visit/scene.js';
 import { useOpenVisit } from '../visit/VisitProvider.js';
 
@@ -25,7 +26,7 @@ export interface Stage {
 }
 
 export interface Director {
-  openScene: (spots: number[], capacity: number) => Promise<Scene>;
+  openScene: (riders: Point[], capacity: number) => Promise<Scene>;
   say: (text: string) => void;
   check: (text: string, isRight: boolean) => void;
   show: (changes: Partial<Stage>) => void;
@@ -59,8 +60,8 @@ export function useDemo(run: (director: Director) => Promise<void>) {
     setStage(EMPTY);
     const checks: boolean[] = [];
     const director: Director = {
-      openScene: async (kms, capacity) => {
-        const spots = kms.map((km) => ({ km, online: true, riding: false }));
+      openScene: async (riders, capacity) => {
+        const spots = riders.map(standingAt);
         const opened = await Scene.open(key, {
           spots,
           capacity,

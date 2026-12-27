@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { placeNumber, Visits } from '../src/modules/demo/visits.js';
 import type { Cast, PaymentEvidence, RushState, VisitState } from '../src/modules/demo/visits.schema.js';
-import type { Order } from '../src/modules/orders/orders.schema.js';
+import type { Order, TrackedOrder } from '../src/modules/orders/orders.schema.js';
 import type { LateOrders } from '../src/modules/support/late-orders.js';
 import { distanceKm } from '../src/modules/tracking/eta.js';
 import { LocationStore } from '../src/modules/locations/location-store.js';
@@ -66,6 +66,30 @@ describe('a visit', () => {
     ]);
     expect(state.riders).toHaveLength(3);
     expect((await stateOf(other)).orders).toEqual([]);
+  });
+
+  it('has three restaurants of its own, each with a token that works for its orders only', async () => {
+    const { cast } = await newVisit();
+    expect(cast.restaurants).toHaveLength(3);
+    expect(cast.restaurants[0]).toMatchObject({ ...cast.restaurant, location: cast.restaurant_location });
+    expect(new Set(cast.restaurants.map(({ id }) => id)).size).toBe(3);
+    const [first, second, third] = cast.restaurants;
+    if (!first || !second || !third) throw new Error('A restaurant is missing');
+    for (const { location } of [second, third]) {
+      const km = distanceKm(first.location, location);
+      expect(km).toBeGreaterThan(1);
+      expect(km).toBeLessThan(5);
+    }
+    const reply = await world.place({ restaurant_id: second.id }, { as: cast.customer });
+    const order = reply.json<Order>();
+    expect(order).toMatchObject({ restaurant_id: second.id });
+    const located = await world.server.app.inject({
+      url: `/api/orders/${order.id}`,
+      headers: { authorization: `Bearer ${cast.customer.token}` },
+    });
+    expect(distanceKm(located.json<TrackedOrder>().restaurant_location, second.location)).toBeLessThan(0.001);
+    expectError(await world.setStatus(order.id, 'CANCELLED', third), 403, 'FORBIDDEN');
+    expect((await world.setStatus(order.id, 'CANCELLED', second)).statusCode).toBe(200);
   });
 
   it('never hands out an admin token, and its key opens nothing else', async () => {

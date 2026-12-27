@@ -1,11 +1,21 @@
 import { type CSSProperties, useEffect, useState } from 'react';
+import type { Point } from '../../../src/modules/demo/town.js';
 import type { VisitOrder } from '../../../src/modules/demo/visits.schema.js';
 import { call } from '../api.js';
+import { roadKm } from '../town/streets.js';
 import { distance } from '../track/describeOrder.js';
 import { House, Scooter, Shop } from '../ui/Drawings.js';
 import { Ring } from '../ui/Ring.js';
 import type { Spot } from '../visit/fleet.js';
-import { kmFrom, riderName } from '../visit/names.js';
+import {
+  isSamePlace,
+  kitchenAt,
+  kitchenIndex,
+  pointOf,
+  riderName,
+  southOf,
+  straightKm,
+} from '../visit/names.js';
 import { acceptOffer, setStatus } from '../visit/playOrder.js';
 import { useOpenVisit } from '../visit/VisitProvider.js';
 import './rider.css';
@@ -15,12 +25,12 @@ const SILENT_SECONDS = 60;
 const CAPACITY = 2;
 /** Places to stand, in km from the restaurant. Riders are only asked within 5 km. */
 const PLACES = [
-  { km: -0.3, label: '300 m' },
-  { km: -1, label: '1 km' },
-  { km: -2.5, label: '2.5 km' },
-  { km: -8, label: '8 km' },
+  { km: 0.3, label: '300 m' },
+  { km: 1, label: '1 km' },
+  { km: 2.5, label: '2.5 km' },
+  { km: 8, label: '8 km' },
+  { km: 60, label: '60 km, lost' },
 ];
-const LOST_KM = 60;
 
 /** Renders again every second, for countdowns. */
 function useSeconds(isOn: boolean): void {
@@ -88,6 +98,9 @@ export function RiderPage({ index }: { index: number }) {
       .map((offer) => ({ order, offer })),
   );
   const missed = missedOffer(orders ?? [], rider.id);
+  // The restaurant everybody rides to: the one with the newest open order.
+  const newest = orders?.find(({ status }) => status !== 'DELIVERED' && status !== 'CANCELLED');
+  const kitchen = newest ? kitchenIndex(visit.cast, newest.restaurant_id) : 0;
 
   return (
     <div className="page rider-page">
@@ -118,7 +131,7 @@ export function RiderPage({ index }: { index: number }) {
         </div>
         <Jobs index={index} jobs={jobs} spot={spot} />
       </div>
-      <Around index={index} />
+      <Around index={index} kitchen={kitchen} />
     </div>
   );
 }
@@ -185,7 +198,8 @@ function OfferCard(props: { index: number; order: VisitOrder; offer: Offer; spot
   const { visit, refresh, serverNow } = useOpenVisit();
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const trip = kmFrom(visit.cast.restaurant_location, order.delivery);
+  const kitchen = kitchenAt(kitchenIndex(visit.cast, order.restaurant_id));
+  const trip = roadKm(kitchen.at, pointOf(visit.cast, order.delivery));
 
   const accept = async () => {
     const rider = visit.cast.riders[index];
@@ -211,9 +225,9 @@ function OfferCard(props: { index: number; order: VisitOrder; offer: Offer; spot
       </div>
       <dl className="offer-way">
         <dt>
-          <Shop size={32} /> To the restaurant
+          <Shop size={32} /> To {kitchen.name}
         </dt>
-        <dd>{distance(Math.abs(spot.km))}</dd>
+        <dd>{distance(roadKm(spot, kitchen.at))}</dd>
         <dt>
           <House size={32} /> Then to the customer
         </dt>
@@ -291,9 +305,9 @@ function Jobs({ index, jobs, spot }: { index: number; jobs: VisitOrder[]; spot: 
       <ul>
         {jobs.map((order) => {
           const isCollected = order.status === 'PICKED_UP';
-          const goal = isCollected ? kmFrom(visit.cast.restaurant_location, order.delivery) : 0;
-          const left = Math.abs(goal - spot.km);
-          const isThere = left < 0.05;
+          const kitchen = kitchenAt(kitchenIndex(visit.cast, order.restaurant_id));
+          const goal = isCollected ? pointOf(visit.cast, order.delivery) : kitchen.at;
+          const isThere = isSamePlace(spot, goal);
           return (
             <li key={order.id} className="card job">
               <p>
@@ -302,8 +316,8 @@ function Jobs({ index, jobs, spot }: { index: number; jobs: VisitOrder[]; spot: 
               </p>
               <p>
                 {isThere
-                  ? `At the ${isCollected ? "customer's door" : 'restaurant'}`
-                  : `${distance(left)} to the ${isCollected ? 'customer' : 'restaurant'}`}
+                  ? `At ${isCollected ? "the customer's door" : kitchen.name}`
+                  : `${distance(roadKm(spot, goal))} to ${isCollected ? 'the customer' : kitchen.name}`}
               </p>
               <div className="job-buttons">
                 <button
@@ -336,27 +350,31 @@ function Jobs({ index, jobs, spot }: { index: number; jobs: VisitOrder[]; spot: 
 }
 
 /** Where the three riders are around the restaurant, and a way to put this one elsewhere. */
-function Around({ index }: { index: number }) {
+function Around({ index, kitchen }: { index: number; kitchen: number }) {
   const { visit, fleet } = useOpenVisit();
+  const { at: shop, name } = kitchenAt(kitchen);
+  const far = (point: Point) => straightKm(point, shop);
   const here = visit.spots[index];
-  /** 10 km each way. Farther riders stand at the edge. */
-  const share = (km: number) => (Math.max(-10, Math.min(10, km)) + 10) / 20;
+  /** Up to 10 km. Farther riders stand at the edge. */
+  const share = (km: number) => Math.min(10, km) / 10;
   return (
     <section className="card around" aria-labelledby="around-title">
       <h2 id="around-title">Where I am</h2>
-      <p className="soft">Only riders within 5 km of the restaurant are asked, the nearest first.</p>
+      <p className="soft">
+        Only riders within 5 km of {name} are asked, the nearest first. Measured through the air.
+      </p>
       <ul className="lanes">
         {visit.spots.map((spot, at) => (
           <li key={riderName(at)} className={at === index ? 'lane-me' : ''}>
             <span className="lane-name">
-              {riderName(at)}, {distance(Math.abs(spot.km))}
+              {riderName(at)}, {distance(far(spot))}
               {spot.online ? '' : ', app off'}
-              {Math.abs(spot.km) > 5 && ', outside'}
+              {far(spot) > 5 && ', outside'}
             </span>
             <span className="lane" aria-hidden="true">
               <span
                 className="lane-carrier"
-                style={{ '--at': share(spot.km) } as CSSProperties}
+                style={{ '--at': share(far(spot)) } as CSSProperties}
               >
                 <span className="lane-rider">
                   <Scooter size={36} />
@@ -366,27 +384,20 @@ function Around({ index }: { index: number }) {
           </li>
         ))}
       </ul>
-      <p className="lane-shop" aria-hidden="true">
-        <Shop size={28} />
-      </p>
-      <div role="group" aria-label="Put me this far from the restaurant" className="places">
-        {PLACES.map(({ km, label }) => (
-          <button
-            key={km}
-            type="button"
-            aria-pressed={here?.km === km}
-            onClick={() => void fleet.place(index, { km })}
-          >
-            {label}
-          </button>
-        ))}
-        <button
-          type="button"
-          aria-pressed={here?.km === LOST_KM}
-          onClick={() => void fleet.place(index, { km: LOST_KM })}
-        >
-          60 km, lost
-        </button>
+      <div role="group" aria-label={`Put me this far from ${name}`} className="places">
+        {PLACES.map(({ km, label }) => {
+          const place = southOf(shop, km);
+          return (
+            <button
+              key={km}
+              type="button"
+              aria-pressed={here !== undefined && isSamePlace(here, place)}
+              onClick={() => void fleet.place(index, place)}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
     </section>
   );

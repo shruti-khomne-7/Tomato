@@ -58,7 +58,7 @@ export function visitRoutes(
           tags: ['demo'],
           summary: 'Start a visit to the showcase',
           description:
-            'Creates a private customer, restaurant and three riders. They work with every normal endpoint, and are deleted when the visit ends.',
+            'Creates a private customer, three restaurants and three riders. They work with every normal endpoint, and are deleted when the visit ends.',
           response: {
             201: newVisitSchema,
             429: errorResponseSchema.describe('Too many visits at the same time'),

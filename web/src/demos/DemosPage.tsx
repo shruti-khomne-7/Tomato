@@ -1,8 +1,9 @@
+import type { Point } from '../../../src/modules/demo/town.js';
 import { type CSSProperties, useEffect, useState } from 'react';
 import { distance } from '../track/describeOrder.js';
 import { House, Scooter, Shop } from '../ui/Drawings.js';
 import { Ring } from '../ui/Ring.js';
-import { riderName } from '../visit/names.js';
+import { KITCHENS, riderName, straightKm } from '../visit/names.js';
 import { useOpenVisit } from '../visit/VisitProvider.js';
 import { askSupport, nearestRider, oneTrip } from './scripts.js';
 import { type Director, type Line, type Stage, useDemo } from './useDemo.js';
@@ -134,6 +135,8 @@ function Lines({ lines }: { lines: Line[] }) {
   );
 }
 
+const far = (spot: Point) => straightKm(KITCHENS[0].at, spot);
+
 /** One row for each rider. The offer slides to whoever is asked. */
 function RidersPicture({ stage }: { stage: Stage }) {
   const { serverNow } = useOpenVisit();
@@ -143,12 +146,12 @@ function RidersPicture({ stage }: { stage: Stage }) {
     <div className="stage riders-stage">
       <ul>
         {spots.map((spot, index) => (
-          <li key={index} className={Math.abs(spot.km) > 5 ? 'stage-outside' : ''}>
+          <li key={index} className={far(spot) > 5 ? 'stage-outside' : ''}>
             <Scooter size={56} />
             <span>
               <strong>{riderName(index)}</strong>
               <br />
-              {distance(Math.abs(spot.km))} away{Math.abs(spot.km) > 5 && ', outside'}
+              {distance(far(spot))} away{far(spot) > 5 && ', outside'}
             </span>
           </li>
         ))}
@@ -174,7 +177,7 @@ function TripPicture({ stage }: { stage: Stage }) {
   return (
     <div className="stage">
       <div className={`trips ${stage.isBatched ? 'trips-joined' : ''}`}>
-        {['Order 1, 2.0 km', 'Order 2, 2.3 km'].map((name, index) => (
+        {['Order 1', 'Order 2'].map((name, index) => (
           <div key={name} className="trip">
             <span className="trip-shop">
               <Shop size={36} />
