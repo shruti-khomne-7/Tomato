@@ -306,7 +306,7 @@ On Gemini's free tier, Google may use the text it receives to improve its produc
 | `KITCHEN_SLOW` | Cooking took too long |
 | `NO_RIDER_FOUND` | Ready, but no rider took it in time |
 | `RIDER_OFFLINE` | The rider has it, and has gone silent |
-| `RIDER_SLOW` | The delivery itself took too long |
+| `RIDER_SLOW` | The delivery took, or will take, longer than normal for its distance |
 
 ## Rate limits
 
@@ -354,6 +354,14 @@ powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
 Two slower checks are optional: `-WaitForTimeout` ignores an offer until it moves to the next rider, and `-WaitForOffline` watches a silent rider go offline.
 
 It stops with "deploy not finished" if the server does not have the newest routes yet.
+
+To watch the main features step by step, with an explanation of each:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\show-features.ps1
+```
+
+It takes about a minute and ends with "Everything worked."
 
 ## How it fits together
 
