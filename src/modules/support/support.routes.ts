@@ -47,7 +47,8 @@ export function supportRoutes(
         const caller = request.user;
         await limiter.check(LIMITS.support, caller.id);
         const question = request.body.question ?? request.body.message ?? '';
-        const orderId = request.body.order_id ?? (await latestOrderId(db, caller));
+        const orderId =
+          request.body.order_id ?? request.body.orderId ?? (await latestOrderId(db, caller));
         if (orderId === null) {
           if (caller.role === 'admin') {
             throw new AppError(400, 'ORDER_ID_REQUIRED', 'An admin has to say which order_id');
