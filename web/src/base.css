@@ -14,6 +14,19 @@ body {
   line-height: 1.45;
 }
 
+/* Every page is at least as tall as the window. */
+#root {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100svh;
+}
+
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
 h1,
 h2,
 h3 {
@@ -88,6 +101,7 @@ select {
 }
 
 .page {
+  inline-size: 100%;
   max-inline-size: 72rem;
   margin-inline: auto;
   padding: var(--space-5) var(--space-5) var(--space-7);

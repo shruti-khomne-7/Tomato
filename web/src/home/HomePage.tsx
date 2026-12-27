@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, navigate } from '../router.js';
-import { Scooter } from '../ui/Drawings.js';
+import { TownTour } from '../town/TownTour.js';
 import { ROLES } from '../visit/roles.js';
 import { useVisit } from '../visit/VisitProvider.js';
 import './home.css';
+
+const ORDER = '/customer';
 
 export function HomePage() {
   const { visit, enter, leave, hasEnded } = useVisit();
@@ -14,9 +16,10 @@ export function HomePage() {
     document.title = 'Tomato';
   }, []);
 
-  const open = async (path: string) => {
+  /** `button` tells which one was pressed, because two of them lead to the customer. */
+  const open = async (button: string, path: string) => {
     if (opening !== null) return;
-    setOpening(path);
+    setOpening(button);
     setProblem(null);
     const result = await enter();
     setOpening(null);
@@ -25,35 +28,53 @@ export function HomePage() {
   };
 
   return (
-    <div className="page home">
+    <div className="home">
+      <TownTour />
       <section className="home-hello">
-        <div>
-          <h1>Hot food, the nearest rider, and you can watch it come</h1>
+        <h1>Hot food, and you can watch it come</h1>
+        <p>
+          Pick a kitchen, order, and follow your rider through the streets. It is a sample town with
+          sample accounts, so there is nothing to sign up for.
+        </p>
+        <div className="home-start">
+          <button
+            type="button"
+            className="button button-main home-order"
+            aria-disabled={opening !== null}
+            onClick={() => void open('order', ORDER)}
+          >
+            {opening === 'order' ? 'Opening' : 'Order food'}
+          </button>
           <p>
-            Tomato takes an order from the kitchen to the door. Pick someone to be. No sign-up, no
-            password: you get your own sample accounts, and everything you press uses the real API.
+            Short on time? <Link href="/demos">Watch the guided demos</Link> or{' '}
+            <Link href="/proof">see the proof</Link>.
           </p>
         </div>
-        <div className="home-road" aria-hidden="true">
-          <span className="home-scooter">
-            <Scooter size={150} />
-          </span>
-        </div>
+        <p className="notice" role="alert">
+          {problem}
+        </p>
+        {hasEnded && !visit && (
+          <p className="notice">Your last visit has ended and was cleared. The next one starts fresh.</p>
+        )}
       </section>
 
-      <section aria-labelledby="logins">
-        <h2 id="logins">{visit ? 'Your order is the same for everyone. Go on as' : 'Log in as'}</h2>
-        {hasEnded && !visit && (
-          <p className="notice">Your last visit has ended and was cleared. Log in to start a new one.</p>
-        )}
+      <section className="home-logins" aria-labelledby="logins">
+        <div className="home-logins-head">
+          <h2 id="logins">{visit ? 'Go on as' : 'Or log in as'}</h2>
+          {visit && (
+            <button type="button" className="button button-plain" onClick={() => void leave()}>
+              End this visit and delete its orders
+            </button>
+          )}
+        </div>
         <ul className="logins">
           {ROLES.map(({ path, name, does, drawing }) => (
             <li key={path}>
               <button
                 type="button"
-                className="login card"
+                className="login"
                 aria-disabled={opening !== null}
-                onClick={() => void open(path)}
+                onClick={() => void open(path, path)}
               >
                 {drawing}
                 <span className="login-name">{opening === path ? 'Opening' : name}</span>
@@ -62,23 +83,6 @@ export function HomePage() {
             </li>
           ))}
         </ul>
-        <p className="notice" role="alert">
-          {problem}
-        </p>
-        <div className="home-short">
-          <p>Short on time?</p>
-          <Link className="button" href="/demos">
-            Watch the guided demos
-          </Link>
-          <Link className="button" href="/proof">
-            See the proof
-          </Link>
-        </div>
-        {visit && (
-          <button type="button" className="button button-plain" onClick={() => void leave()}>
-            End this visit and delete its orders
-          </button>
-        )}
       </section>
     </div>
   );

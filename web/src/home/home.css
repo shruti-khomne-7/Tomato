@@ -1,104 +1,204 @@
+/* The town fills the whole first screen. Words and logins lie on it. */
 .home {
+  position: relative;
   display: grid;
-  gap: var(--space-6);
+  flex: 1;
+  grid-template-rows: 1fr auto;
+  isolation: isolate;
+}
+
+.town-tour {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+/* The page colour behind the words, so they are easy to read on any picture. */
+.home::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to right, var(--page) 34%, transparent 64%);
+  content: '';
 }
 
 .home-hello {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: var(--space-6);
-  align-items: end;
+  align-self: center;
+  max-inline-size: 72rem;
+  inline-size: 100%;
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-5);
 }
 
 .home-hello h1 {
-  max-inline-size: 18ch;
-  margin-block-end: var(--space-4);
-  font-size: clamp(2.25rem, 5vw, 3.75rem);
-  line-height: 1.02;
+  max-inline-size: 12ch;
+  font-size: clamp(2.5rem, 5.4vw, 4.75rem);
+  font-weight: 800;
+  line-height: 0.98;
 }
 
-.home-hello p {
-  max-inline-size: 52ch;
+.home-hello > p {
+  max-inline-size: 40ch;
+  margin-block-start: var(--space-4);
 }
 
-.home-road {
-  border-block-end: 8px solid var(--tomato);
+.home-start {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  margin-block-start: var(--space-5);
 }
 
-.home-scooter {
-  display: block;
-  margin-block-end: -6px;
-  animation: arrive 400ms var(--ease) both;
+.home-order {
+  min-block-size: 4rem;
+  padding-inline: var(--space-6);
+  font-family: var(--font-head);
+  font-size: 1.5rem;
+  font-weight: 700;
 }
 
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateX(-5rem);
-  }
+.home-logins {
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  background: var(--card);
+  border-block-start: 1px solid var(--line);
+}
+
+.home-logins-head,
+.logins {
+  max-inline-size: calc(72rem - 2 * var(--space-5));
+  margin-inline: auto;
+}
+
+.home-logins-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  align-items: center;
+  justify-content: space-between;
 }
 
 .logins {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
-  gap: var(--space-4);
-  margin-block: var(--space-4);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-block-start: var(--space-2);
 }
 
-.home-short {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: center;
+.logins li {
+  display: grid;
 }
 
 .login {
   display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: var(--space-4);
+  grid-template-columns: 3rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: var(--space-2);
   align-items: center;
-  inline-size: 100%;
-  min-block-size: 6.5rem;
-  padding: var(--space-4);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  background: none;
+  border: 1.5px solid var(--line);
+  border-radius: var(--round-s);
   color: var(--ink);
   cursor: pointer;
   text-align: start;
 }
 
-.login svg {
-  grid-row: span 2;
-}
-
 .login:hover {
+  background: var(--white);
   border-color: var(--ink);
 }
 
+.login svg {
+  max-inline-size: 100%;
+}
+
 .login-name {
-  align-self: end;
   font-family: var(--font-head);
-  font-size: var(--text-l);
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 .login-does {
+  grid-column: 1 / -1;
   align-self: start;
+  margin-block-start: var(--space-1);
   color: var(--ink-soft);
   font-size: var(--text-s);
   line-height: 1.3;
 }
 
-@media (max-width: 44rem) {
-  .home {
-    gap: var(--space-5);
+@media (max-width: 68rem) {
+  .logins {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .home-hello {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+  .login-does {
+    display: none;
   }
 
   .login {
-    min-block-size: 0;
+    padding-block-end: var(--space-2);
+  }
+}
+
+/* The town is above the words here, not beside them. */
+@media (max-width: 56rem) {
+  .home::before {
+    background: linear-gradient(to bottom, transparent 24%, var(--page) 46%);
+  }
+
+  .home-hello {
+    align-self: end;
+    padding-block: 22rem var(--space-5);
+  }
+
+  .home-hello h1 {
+    max-inline-size: 16ch;
+  }
+
+  .home-hello > p {
+    max-inline-size: 56ch;
+  }
+}
+
+@media (max-width: 44rem) {
+  .home::before {
+    background: linear-gradient(to bottom, transparent 15%, var(--page) 31%);
+  }
+
+  .home-hello {
+    padding: 14.5rem var(--space-4) var(--space-4);
+  }
+
+  .home-hello h1 {
+    font-size: 2.5rem;
+  }
+
+  .home-hello > p {
+    margin-block-start: var(--space-2);
+  }
+
+  .home-start {
+    gap: var(--space-3);
+    margin-block-start: var(--space-4);
+  }
+
+  .home-order {
+    inline-size: 100%;
+    min-block-size: 3.5rem;
+  }
+
+  .home-logins {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+
+  .logins {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .login {
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    padding: var(--space-1) var(--space-2);
   }
 }
