@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { placeNumber, Visits } from '../src/modules/demo/visits.js';
 import type { Cast, PaymentEvidence, RushState, VisitState } from '../src/modules/demo/visits.schema.js';
 import type { Order } from '../src/modules/orders/orders.schema.js';
+import type { LateOrders } from '../src/modules/support/late-orders.js';
 import { distanceKm } from '../src/modules/tracking/eta.js';
 import { LocationStore } from '../src/modules/locations/location-store.js';
 import { connectRedis } from '../src/shared/redis.js';
@@ -76,6 +77,24 @@ describe('a visit', () => {
     expectError(await call('GET', '/api/demo/visit'), 401, 'UNAUTHENTICATED');
     expectError(await call('GET', '/api/demo/visit', 'guess'), 404, 'VISIT_ENDED');
     expectError(await call('GET', '/api/demo/visit', cast.customer.token), 404, 'VISIT_ENDED');
+  });
+
+  it('reports only its own late orders, with the same reasons as the real report', async () => {
+    const mine = await newVisit();
+    const order = await place(mine);
+    const contest = await world.newOrder();
+    await world.db.query(
+      `UPDATE orders SET created_at = now() - interval '1 hour',
+                         promised_at = now() - interval '20 minutes'`,
+    );
+    const report = (await call('GET', '/api/demo/visit/late-orders', mine.key)).json<LateOrders>();
+    expect(report.orders.map(({ order_id }) => order_id)).toEqual([order.id]);
+    expect(report).toMatchObject({ total: 1, counts: { PAYMENT_PENDING: 1, KITCHEN_SLOW: 0 } });
+    const all = (await call('GET', '/api/admin/late-orders', world.admin.token)).json<LateOrders>();
+    expect(all.orders.map(({ order_id }) => order_id).sort()).toEqual([order.id, contest.id].sort());
+    expect(all.orders.find(({ order_id }) => order_id === order.id)?.reason).toBe('PAYMENT_PENDING');
+    const wrongKey = await call('GET', '/api/demo/visit/late-orders', mine.cast.customer.token);
+    expectError(wrongKey, 404, 'VISIT_ENDED');
   });
 
   it('signs payments for its own orders only, and never shows the secret', async () => {

@@ -69,7 +69,10 @@ export function VisitProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onVisitChange(() => {
-        setVisit(readVisit());
+        const now = readVisit();
+        setVisit(now);
+        // Ended in another tab. This one goes back to the logins instead of starting a new visit.
+        if (!now) setHasEnded(true);
       }),
     [],
   );
@@ -138,7 +141,7 @@ export function VisitProvider({ children }: { children: ReactNode }) {
     const reply = await call<{ key: string; cast: Cast }>('POST', '/api/demo/visits');
     if (!reply.ok || !reply.body) {
       if (reply.status === 404) return 'Sample logins are switched off on this server.';
-      if (reply.status === 429) return 'Many people are visiting right now. Try again in a minute.';
+      if (reply.status === 429) return `Many people are visiting right now. ${reply.problem ?? ''}`;
       return reply.problem;
     }
     setState(null);

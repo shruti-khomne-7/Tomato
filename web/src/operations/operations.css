@@ -1,0 +1,69 @@
+.operations {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.operations h2 {
+  margin-block-end: var(--space-3);
+}
+
+.reasons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  column-gap: var(--space-6);
+}
+
+.reasons > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+
+.reasons code {
+  font-size: 0.8125rem;
+}
+
+.reasons dd {
+  font-family: var(--font-head);
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.reasons .reason-some {
+  color: var(--ink);
+}
+
+.reason-some dd {
+  padding-inline: var(--space-3);
+  background: var(--amber-soft);
+  border-radius: var(--round-s);
+  color: var(--amber);
+}
+
+.table {
+  overflow-x: auto;
+}
+
+.table table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-3) var(--space-4);
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.table thead th {
+  border: 0;
+  color: var(--ink-soft);
+  font-weight: 600;
+}

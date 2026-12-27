@@ -268,6 +268,12 @@ With 300 streams and 100 riders pinging every 5 seconds, on 1 CPU and 512 MB, ev
 
 ## Showcase
 
+| Page | What to see |
+|---|---|
+| `/` | One-click logins for the customer, restaurant, three riders and operations |
+| `/demos` | Three guided demos: nearest rider, two orders on one trip, support |
+| `/proof` | Eight proofs with the real requests and answers, a small rush, and where to see M1 to M7 |
+
 The site has one-click sample logins, only with `EVAL_HOOKS_ENABLED=true`. Each visitor gets a private customer, restaurant and three riders, and the pages call the same API as everyone else.
 
 | Endpoint | What it does |
@@ -276,9 +282,13 @@ The site has one-click sample logins, only with `EVAL_HOOKS_ENABLED=true`. Each 
 | `GET /api/demo/visit` | The orders and riders of this visit |
 | `POST /api/demo/visit/casts` | Fresh sample users for one demo |
 | `POST /api/demo/visit/payments` | Signs a payment for one of the visit's own orders and sends it to the webhook |
+| `GET /api/demo/visit/late-orders` | Late orders of this visit and their reasons, for the Operations screen |
+| `POST /api/demo/visit/rush`, then `GET` | A rush of 10 riders and 30 orders, with counts from the database |
 | `DELETE /api/demo/visit` | Ends the visit |
 
 Everything except the first needs the visit key as a bearer token. The key opens nothing else, and nobody gets an admin token. A visit ends after 30 minutes without a visitor, or after 3 hours, and all its users and orders are deleted.
+
+The contest run was repeated with 20 visitors and two rushes at a time beside it, on 1 CPU and 512 MB: 300 of 300 orders delivered, no double assignment, READY to offer 16 ms (median) and 38 ms (99th percentile), 244 MB peak app memory.
 
 ## Support
 

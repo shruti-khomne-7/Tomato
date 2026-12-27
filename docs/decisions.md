@@ -173,6 +173,8 @@ index that prevent double assignment are the same code for every offer.
 - **Every group of users gets its own place in the open Indian Ocean,** about 50 km from the next. Riders are offered orders within 5 km, so visits cannot meet each other or a contest order.
 - **The riders' phones are the visitor's browser.** It pings every 5 seconds while the page is open. When it closes, the riders go offline like real ones, and the server has nothing to do.
 - **Limits:** 60 visits at once, 20 new ones per address in 10 minutes, 60 groups of users per visit, and the normal limit of 600 requests a minute per user.
+- **The rush runs on the server,** so that a slow phone can still show 30 orders. At most two run at once, and their counts come from the database, not from the players.
+- **Operations is not an admin.** It uses the same delay rules as `/api/admin/late-orders`, on the orders of its own visit only.
 - **Clean-up survives a restart,** because visits are rows in Postgres. Once a minute, visits that nobody has looked at for 30 minutes are deleted with everything in them.
 
 ## Requests

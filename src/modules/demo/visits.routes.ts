@@ -3,6 +3,7 @@ import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { AppError, errorResponseSchema } from '../../shared/errors.js';
 import { LIMITS, type RateLimiter } from '../../shared/rate-limit.js';
+import { lateOrdersSchema } from '../support/support.schema.js';
 import type { Rushes } from './rush.js';
 import type { Visits } from './visits.js';
 import {
@@ -81,6 +82,21 @@ export function visitRoutes(
         },
       },
       async (request) => visits.state(await visitOf(request)),
+    );
+
+    app.get(
+      '/api/demo/visit/late-orders',
+      {
+        schema: {
+          tags: ['demo'],
+          summary: 'List the late orders of a visit, with reasons',
+          description:
+            'What operations sees at /api/admin/late-orders, but only for the orders of this visit. No admin token is involved.',
+          security,
+          response: { 200: lateOrdersSchema, ...errors },
+        },
+      },
+      async (request) => visits.lateOrders(await visitOf(request)),
     );
 
     app.delete(

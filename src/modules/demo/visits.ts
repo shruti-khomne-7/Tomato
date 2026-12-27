@@ -9,6 +9,9 @@ import { type Role, signToken } from '../auth/tokens.js';
 import { createActors } from '../eval/eval.service.js';
 import type { LocationStore } from '../locations/location-store.js';
 import { signPayload } from '../payments/signature.js';
+import { classifyDelay } from '../support/delay.js';
+import type { LateOrders } from '../support/late-orders.js';
+import { describeLive, loadFacts } from '../tracking/order-facts.js';
 import type { Cast, PaymentEvidence, PaymentKind, VisitState } from './visits.schema.js';
 
 /** Enough for a whole jury at once. Each open page asks for the state every 1.5 seconds. */
@@ -187,6 +190,45 @@ export class Visits {
         };
       }),
     };
+  }
+
+  /** The report for operations, from the same rules as the real one, for this visit only. */
+  async lateOrders(visitId: string): Promise<LateOrders> {
+    const { db, locations } = this.deps;
+    const { rows } = await db.query<{ id: string }>(
+      `SELECT o.id FROM orders o JOIN demo_users d ON d.user_id = o.customer_id
+       WHERE d.visit_id = $1 AND d.purpose = 'sample' AND o.status <> 'CANCELLED'`,
+      [visitId],
+    );
+    const now = new Date();
+    const facts = await loadFacts(
+      db,
+      locations,
+      rows.map(({ id }) => id),
+    );
+    const counts: LateOrders['counts'] = {
+      PAYMENT_PENDING: 0,
+      RESTAURANT_SLOW_TO_ACCEPT: 0,
+      KITCHEN_SLOW: 0,
+      NO_RIDER_FOUND: 0,
+      RIDER_OFFLINE: 0,
+      RIDER_SLOW: 0,
+    };
+    const orders = facts.flatMap((order) => {
+      const { reason, lateMinutes } = classifyDelay(order, now);
+      if (reason === 'NOT_LATE') return [];
+      counts[reason] += 1;
+      return {
+        order_id: order.id,
+        status: order.status,
+        reason,
+        late_minutes: lateMinutes,
+        promised_at: order.promisedAt.toISOString(),
+        eta_at: describeLive(order, now).eta_at,
+      };
+    });
+    orders.sort((a, b) => b.late_minutes - a.late_minutes);
+    return { total: orders.length, counts, orders };
   }
 
   /**

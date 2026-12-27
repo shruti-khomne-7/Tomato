@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Person, Scooter, Shop } from '../ui/Drawings.js';
+import { Clipboard, Person, Scooter, Shop } from '../ui/Drawings.js';
 import { RIDER_NAMES } from './names.js';
 
 export interface RoleLink {
@@ -34,4 +34,11 @@ export const ROLES: RoleLink[] = [
     does: `Go online, get offers, accept, deliver`,
     drawing: <Scooter size={56} />,
   })),
+  {
+    path: '/operations',
+    name: 'Operations',
+    tab: 'Operations',
+    does: 'See which orders are late, and why. Only looking',
+    drawing: <Clipboard size={44} />,
+  },
 ];

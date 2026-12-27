@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { navigate } from '../router.js';
+import { Link, navigate } from '../router.js';
 import { Scooter } from '../ui/Drawings.js';
 import { ROLES } from '../visit/roles.js';
 import { useVisit } from '../visit/VisitProvider.js';
@@ -65,6 +65,15 @@ export function HomePage() {
         <p className="notice" role="alert">
           {problem}
         </p>
+        <div className="home-short">
+          <p>Short on time?</p>
+          <Link className="button" href="/demos">
+            Watch the guided demos
+          </Link>
+          <Link className="button" href="/proof">
+            See the proof
+          </Link>
+        </div>
         {visit && (
           <button type="button" className="button button-plain" onClick={() => void leave()}>
             End this visit and delete its orders

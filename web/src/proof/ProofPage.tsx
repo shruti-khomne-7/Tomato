@@ -291,6 +291,7 @@ const COVERAGE: { id: string; what: string; where: { text: string; path: string 
     where: [
       { text: 'Guided demo', path: '/demos' },
       { text: 'Ask support, as the customer', path: '/customer' },
+      { text: 'Operations', path: '/operations' },
     ],
   },
   { id: 'Bonus', what: 'Two orders on one trip', where: [{ text: 'Guided demo', path: '/demos' }] },
