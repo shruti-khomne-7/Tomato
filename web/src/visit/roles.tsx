@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Person } from '../ui/Drawings.js';
+import { Person, Shop } from '../ui/Drawings.js';
 
 export interface RoleLink {
   path: string;
@@ -18,5 +18,12 @@ export const ROLES: RoleLink[] = [
     tab: 'Customer',
     does: 'Order food, pay, follow the rider, ask support',
     drawing: <Person size={44} />,
+  },
+  {
+    path: '/restaurant',
+    name: 'Restaurant',
+    tab: 'Restaurant',
+    does: 'Accept orders, cook, mark them ready, cancel',
+    drawing: <Shop size={44} />,
   },
 ];
