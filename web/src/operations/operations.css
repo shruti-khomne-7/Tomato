@@ -8,6 +8,32 @@
   margin-block-end: var(--space-3);
 }
 
+.ops-town {
+  overflow: hidden;
+}
+
+.ops-map {
+  block-size: clamp(20rem, 58svh, 36rem);
+}
+
+.ops-now {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+.ops-now li {
+  display: grid;
+  align-content: start;
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-block-start: 5px solid var(--front);
+}
+
+.ops-now strong {
+  color: var(--own);
+  font-family: var(--font-head);
+  font-size: var(--text-l);
+}
+
 .reasons {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));

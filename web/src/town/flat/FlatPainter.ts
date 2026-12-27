@@ -1,7 +1,7 @@
 import type { Point } from '../../../../src/modules/demo/town.js';
 import { FIELD } from '../gl/matrix.js';
 import type { Painter, Picture } from '../Stage.js';
-import { type Area, type Plan, RIVER_KM, RIVER_Y, STREET_KM } from '../plan.js';
+import { type Area, COUNTRY_KM, type Plan, RIVER_KM, RIVER_Y, STREET_KM } from '../plan.js';
 import { BRIDGES, EDGE_KM } from '../streets.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -114,7 +114,7 @@ export class FlatPainter implements Painter {
   }
 
   private town(plan: Plan): void {
-    const far = EDGE_KM + 14;
+    const far = COUNTRY_KM + 4;
     const ground = new Sheets();
     ground.put('town-field', boxPath({ x0: -far, y0: -far, x1: far, y1: far }));
     ground.into(this.svg);

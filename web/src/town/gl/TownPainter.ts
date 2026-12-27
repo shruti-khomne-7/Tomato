@@ -1,6 +1,5 @@
 import type { Point } from '../../../../src/modules/demo/town.js';
-import type { Plan } from '../plan.js';
-import { EDGE_KM } from '../streets.js';
+import { COUNTRY_KM, type Plan } from '../plan.js';
 import {
   type Camera,
   type Matrix,
@@ -142,7 +141,7 @@ export class TownPainter {
     gl.uniform2f(at('middle'), target.x, -target.y);
     gl.uniform1f(at('alpha'), 1);
     gl.uniform1f(at('bias'), this.bias);
-    gl.uniform1f(at('edge'), EDGE_KM);
+    gl.uniform1f(at('edge'), COUNTRY_KM - 3);
     gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
     this.drawShape(this.houses, NOTHING);
 

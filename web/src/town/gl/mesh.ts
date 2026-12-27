@@ -2,6 +2,7 @@ import type { Point } from '../../../../src/modules/demo/town.js';
 import {
   type Area,
   type Building,
+  COUNTRY_KM,
   HOME,
   type Plan,
   RIVER_KM,
@@ -139,7 +140,7 @@ const darker = ([r, g, b]: Colour, by: number): Colour => [r * by, g * by, b * b
 export function townMesh(plan: Plan, palette: Palette): Float32Array {
   const mesh = new Mesh();
   const street = palette('town-street');
-  const edge = EDGE_KM + 14;
+  const edge = COUNTRY_KM + 4;
   const bank = (y0: number, y1: number) => {
     mesh.ground({ x0: -edge, y0, x1: edge, y1 }, 0, street);
   };

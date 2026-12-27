@@ -8,6 +8,8 @@ export const STREET_KM = 0.085; // half the width
 export const RIVER_KM = 0.115; // half the width
 export const RIVER_Y = (RIVER.south + RIVER.north) / 2;
 const PAVEMENT_KM = 0.025;
+/** Fields and trees reach this far, for wide screens that see past the last street. */
+export const COUNTRY_KM = 22;
 
 export interface Area {
   x0: number;
@@ -178,6 +180,12 @@ function draw(): Plan {
         colour: pick(TREES),
       });
     }
+  }
+  // The country around the town.
+  for (let index = 0; index < 900; index += 1) {
+    const [x, y] = [(next() * 2 - 1) * COUNTRY_KM, (next() * 2 - 1) * COUNTRY_KM];
+    if (Math.max(Math.abs(x), Math.abs(y)) < EDGE_KM + 0.3 || Math.abs(y - RIVER_Y) < 0.3) continue;
+    plan.trees.push({ x, y, size: 0.05 + next() * 0.05, colour: pick(TREES) });
   }
   return plan;
 }

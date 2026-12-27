@@ -30,7 +30,7 @@ export function nextStep(orders: VisitOrder[], cast: Cast): Next {
     return { text: `${name} ${does}`, path };
   }
   const offer = order.offers.find(({ status }) => status === 'PENDING');
-  if (!offer) return { text: 'Looking for a free rider within 5 km', path: '/rider/1' };
+  if (!offer) return { text: 'Looking for a free rider nearby', path: '/rider/1' };
   const { name, path } = riderPath(offer.rider_id);
   return { text: `${name} has 30 seconds to accept the offer`, path };
 }

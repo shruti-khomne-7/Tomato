@@ -71,8 +71,8 @@ void main() {
   vec3 sky = mix(vec3(0.66, 0.6, 0.6), vec3(0.76, 0.75, 0.8), normal.y * 0.5 + 0.5);
   vec3 seen = base * (sky + light * vec3(0.42, 0.38, 0.3));
   float far = smoothstep(mistFrom.x, mistFrom.y, distance(spot.xz, middle));
-  // Outside the last street there is nothing but mist.
-  far = max(far, smoothstep(edge, edge + 1.6, max(abs(spot.x), abs(spot.z))));
+  // Beyond the fields there is nothing but mist.
+  far = max(far, smoothstep(edge, edge + 3.0, max(abs(spot.x), abs(spot.z))));
   picture = vec4(mix(seen, mist, far), alpha);
 }`;
 
