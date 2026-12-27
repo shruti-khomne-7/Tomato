@@ -121,6 +121,6 @@ Railway free or trial plan. I will not pay for anything: never suggest a paid se
 - [x] 5 Dispatch and race tests
 - [x] 6 Live tracking and ETA
 - [x] 7 AI support and delay reasons
-- [ ] 8 Simulator, load test, rate limiting, README
+- [x] 8 Simulator, load test, rate limiting, README
 
 Tick a step only after I confirm it.
