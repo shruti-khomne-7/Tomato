@@ -1,4 +1,5 @@
 import { STAGE_MINUTES } from '../orders/timing.js';
+import { normalDeliveryMinutes } from '../tracking/eta.js';
 import { describeLive, type OrderFacts } from '../tracking/order-facts.js';
 
 export const DELAY_REASONS = [
@@ -29,10 +30,12 @@ export function classifyDelay(facts: OrderFacts, now = new Date()): Delay {
   const arrival =
     facts.deliveredAt ??
     (eta_seconds === null ? null : new Date(now.getTime() + eta_seconds * 1000));
-  const lateMinutes = arrival ? Math.ceil(minutesBetween(facts.promisedAt, arrival)) : 0;
+  if (!arrival) return { reason: 'NOT_LATE', lateMinutes: 0 };
+  const lateMinutes = Math.ceil(minutesBetween(facts.promisedAt, arrival));
   if (lateMinutes <= 0) return { reason: 'NOT_LATE', lateMinutes: 0 };
 
-  // Each stage runs from the end of the one before it until its own end, or until now.
+  // Each stage runs from the end of the one before it until its own end, or until now. Only the
+  // delivery runs until the expected arrival, so a rider who is far away counts at once.
   const end = facts.deliveredAt ?? now;
   const { createdAt, paidAt, acceptedAt, readyAt, assignedAt } = facts;
   const stages: { reason: DelayReason; from: Date | null; to: Date | null; normal: number }[] = [
@@ -48,8 +51,8 @@ export function classifyDelay(facts: OrderFacts, now = new Date()): Delay {
     {
       reason: facts.riderId !== null && !facts.presence.online ? 'RIDER_OFFLINE' : 'RIDER_SLOW',
       from: assignedAt,
-      to: facts.deliveredAt,
-      normal: STAGE_MINUTES.delivery,
+      to: arrival,
+      normal: normalDeliveryMinutes(facts.restaurant, facts.dropoff),
     },
   ];
   const worst = stages

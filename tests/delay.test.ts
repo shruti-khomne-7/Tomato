@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LocationStore } from '../src/modules/locations/location-store.js';
-import type { OrderStatus } from '../src/modules/orders/orders.schema.js';
+import type { Order, OrderStatus } from '../src/modules/orders/orders.schema.js';
 import { classifyDelay, type DelayReason } from '../src/modules/support/delay.js';
 import type { LateOrders } from '../src/modules/support/late-orders.js';
+import { promisedMinutes } from '../src/modules/tracking/eta.js';
 import { loadFacts } from '../src/modules/tracking/order-facts.js';
 import { connectRedis } from '../src/shared/redis.js';
 import { TEST_REDIS_URL } from './support/env.js';
 import { expectError, silentLog } from './support/helpers.js';
-import { type Actor, World } from './support/world.js';
+import { type Actor, NEAR, World } from './support/world.js';
 
 let world: World;
 beforeAll(async () => {
@@ -27,11 +28,16 @@ interface History {
   assigned?: number;
   pickedUp?: number;
   delivered?: number;
+  /** From the restaurant to the customer. */
+  tripKm?: number;
 }
 
-/** Writes an order with exactly this past, promised 40 minutes after it was placed. */
+const north = (km: number) => ({ lat: NEAR.lat + km / 111.195, lng: NEAR.lng });
+
+/** Writes an order with exactly this past, and the promise it would really have had. */
 async function orderWith(history: History): Promise<string> {
-  const { id } = await world.newOrder();
+  const delivery = north(history.tripKm ?? 1);
+  const { id } = (await world.place({ delivery })).json<Order>();
   const steps: [OrderStatus, number | undefined, string][] = [
     ['ACCEPTED', history.accepted, world.restaurant.id],
     ['READY', history.ready, world.restaurant.id],
@@ -55,7 +61,7 @@ async function orderWith(history: History): Promise<string> {
     [
       id,
       ago(history.placed),
-      ago(history.placed - 40),
+      ago(history.placed - promisedMinutes(NEAR, delivery)),
       history.paid === undefined ? null : ago(history.paid),
       status,
       history.assigned === undefined ? null : world.rider.id,
@@ -70,6 +76,14 @@ async function orderWith(history: History): Promise<string> {
     );
   }
   return id;
+}
+
+/** The rider's last ping came from here, five minutes ago. */
+async function silentRiderAt(km: number): Promise<void> {
+  const redis = await connectRedis(TEST_REDIS_URL, silentLog(), { offlineQueue: false });
+  const fiveMinutesAgo = () => Date.now() - 5 * 60_000;
+  await new LocationStore(redis, 5, fiveMinutesAgo).record(world.rider.id, north(km));
+  await redis.quit();
 }
 
 async function delayOf(id: string) {
@@ -122,6 +136,68 @@ describe('delay reasons', () => {
     expect((await delayOf(id)).reason).toBe('RIDER_OFFLINE');
     await world.ping(world.rider, 1);
     expect((await delayOf(id)).reason).toBe('RIDER_SLOW');
+  });
+
+  describe('while the rider is still on the way', () => {
+    const PICKED_UP_IN_TIME = {
+      placed: 20,
+      paid: 19,
+      accepted: 18,
+      ready: 5,
+      assigned: 4,
+      pickedUp: 1,
+    };
+    /** Longer than usual in the kitchen by 23 minutes, and by nobody else. */
+    const SLOW_KITCHEN = {
+      placed: 60,
+      paid: 59,
+      accepted: 58,
+      ready: 20,
+      assigned: 19,
+      pickedUp: 15,
+    };
+
+    it('blames a rider who collected in time and then went far away', async () => {
+      const id = await orderWith({ ...PICKED_UP_IN_TIME, tripKm: 2 });
+      await world.ping(world.rider, 60);
+      const delay = await delayOf(id);
+      expect(delay.reason).toBe('RIDER_SLOW');
+      expect(delay.lateMinutes).toBeGreaterThan(180);
+    });
+
+    it('says a far rider is offline once they go silent', async () => {
+      const id = await orderWith({ ...PICKED_UP_IN_TIME, tripKm: 2 });
+      await silentRiderAt(60);
+      const delay = await delayOf(id);
+      expect(delay.reason).toBe('RIDER_OFFLINE');
+      expect(delay.lateMinutes).toBeGreaterThan(180);
+    });
+
+    it('still blames a slow kitchen while the rider brings the food', async () => {
+      const id = await orderWith({ ...SLOW_KITCHEN, tripKm: 2 });
+      await world.ping(world.rider, 1);
+      expect((await delayOf(id)).reason).toBe('KITCHEN_SLOW');
+    });
+
+    it('does not blame the rider for a long but normal trip after a slow kitchen', async () => {
+      const id = await orderWith({ ...SLOW_KITCHEN, tripKm: 10 });
+      await world.ping(world.rider, 2);
+      const delay = await delayOf(id);
+      expect(delay.reason).toBe('KITCHEN_SLOW');
+      expect(delay.lateMinutes).toBeGreaterThan(0);
+    });
+
+    it('is not late when a long trip goes as planned', async () => {
+      const id = await orderWith({ ...PICKED_UP_IN_TIME, tripKm: 10 });
+      await world.ping(world.rider, 0.5);
+      expect((await delayOf(id)).reason).toBe('NOT_LATE');
+    });
+
+    it('does blame the rider when a long trip takes much longer than normal', async () => {
+      const id = await orderWith({ ...PICKED_UP_IN_TIME, tripKm: 10 });
+      await world.ping(world.rider, -30);
+      expect((await delayOf(id)).reason).toBe('RIDER_SLOW');
+    });
   });
 
   it('is not late once cancelled', async () => {

@@ -1,6 +1,10 @@
 import type { Location } from '../../shared/location.js';
 import type { OrderStatus } from '../orders/orders.schema.js';
-import { STAGE_MINUTES } from '../orders/timing.js';
+import {
+  MINIMUM_PROMISE_MINUTES,
+  PROMISE_MARGIN_MINUTES,
+  STAGE_MINUTES,
+} from '../orders/timing.js';
 
 const EARTH_RADIUS_KM = 6371;
 /** Roads are longer than a straight line. */
@@ -100,8 +104,18 @@ function estimateMinutes(input: EtaInput, now: Date): number | null {
   return STAGE_MINUTES.acceptance + STAGE_MINUTES.kitchen + lastPart;
 }
 
-/** The estimate for an order that has just been placed. The promise is based on it. */
-export function firstEstimateMinutes(restaurant: Location, dropoff: Location): number {
+/** What the customer is promised when they order. The order is late once this has passed. */
+export function promisedMinutes(restaurant: Location, dropoff: Location): number {
   const input = { orderId: '', acceptedAt: null, rider: null, restaurant, dropoff };
-  return estimateMinutes({ ...input, status: 'PLACED' }, new Date()) ?? 0;
+  const estimate = estimateMinutes({ ...input, status: 'PLACED' }, new Date()) ?? 0;
+  return Math.max(MINIMUM_PROMISE_MINUTES, Math.ceil(estimate + PROMISE_MARGIN_MINUTES));
+}
+
+/**
+ * How long a rider normally needs from accepting until the food is handed over: whatever the
+ * other stages leave of the promise. That is 15 minutes, and more when the customer lives far away.
+ */
+export function normalDeliveryMinutes(restaurant: Location, dropoff: Location): number {
+  const { payment, acceptance, kitchen, findingRider } = STAGE_MINUTES;
+  return promisedMinutes(restaurant, dropoff) - payment - acceptance - kitchen - findingRider;
 }

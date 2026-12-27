@@ -137,7 +137,8 @@ index that prevent double assignment are the same code for every offer.
 ## Delay reasons
 
 - An order is late when it arrived, or is expected to arrive, after its promised time.
-- Each stage has a normal length: payment 3 minutes, accepting 3, cooking 15, finding a rider 4, delivery 15. Together they are the 40 minutes a customer is promised.
+- Each stage has a normal length: payment 3 minutes, accepting 3, cooking 15, finding a rider 4. Delivery gets the rest of the promise: 15 minutes, and more for a distant customer, so a long but normal trip does not blame the rider.
+- **The delivery stage runs until the expected arrival,** the other stages until now. A rider who collects in time and then rides away is the reason at once, not only after the lost time has passed.
 - **The reason is the stage that went furthest over,** not simply the current one. An order that a slow kitchen handed over late is still the kitchen's delay while the rider carries it.
 
 ## Rate limiting

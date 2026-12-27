@@ -6,16 +6,9 @@ import { toPaise, toRupees } from '../../shared/money.js';
 import type { Caller } from '../auth/tokens.js';
 import { cancelOpenOffer } from '../dispatch/offers.service.js';
 import type { Location } from '../../shared/location.js';
-import { firstEstimateMinutes } from '../tracking/eta.js';
+import { promisedMinutes } from '../tracking/eta.js';
 import { type CreateOrder, type Order, type OrderStatus, totalPaise, withQuantity } from './orders.schema.js';
-import { MINIMUM_PROMISE_MINUTES, PROMISE_MARGIN_MINUTES } from './timing.js';
 import { checkTransition } from './transitions.js';
-
-/** An order is late once this has passed. */
-function promisedMinutes(restaurant: Location, dropoff: Location): number {
-  const estimate = firstEstimateMinutes(restaurant, dropoff);
-  return Math.max(MINIMUM_PROMISE_MINUTES, Math.ceil(estimate + PROMISE_MARGIN_MINUTES));
-}
 
 interface OrderRow {
   id: string;
