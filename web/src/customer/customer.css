@@ -348,20 +348,32 @@
   align-items: start;
 }
 
-.tracking-main {
+.tracking-side {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
 }
 
 .arrival {
-  padding: var(--space-5);
+  overflow: hidden;
 }
 
+/* The minutes on the left, what is happening beside them. */
 .arrival-words {
-  position: relative;
-  display: grid;
-  gap: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  align-items: center;
+  min-block-size: 7rem;
+  padding: var(--space-4) var(--space-5);
+}
+
+.arrival-words > div:not(.celebration) {
+  flex: 1 1 14rem;
+}
+
+.arrival-actions {
+  padding: 0 var(--space-5) var(--space-5);
 }
 
 .arrival-eta {
@@ -381,7 +393,7 @@
   flex-wrap: wrap;
   gap: var(--space-3);
   align-items: center;
-  margin-block-start: var(--space-4);
+  margin-block-start: var(--space-2);
 }
 
 .actions-note {
@@ -389,12 +401,25 @@
   font-size: var(--text-s);
 }
 
-.rider-card {
+/* The town, and in words what it shows */
+.way-map {
+  block-size: clamp(20rem, 52svh, 32rem);
+}
+
+.way-facts {
   display: flex;
   gap: var(--space-4);
   align-items: center;
-  padding: var(--space-4) var(--space-5);
-  animation: rise var(--calm) var(--ease);
+  padding: var(--space-3) var(--space-5);
+}
+
+.way-facts svg {
+  flex: none;
+}
+
+.way-facts strong {
+  font-family: var(--font-head);
+  font-size: var(--text-l);
 }
 
 .timeline {
@@ -485,7 +510,7 @@
 .celebration {
   position: relative;
   inline-size: max-content;
-  margin-block: var(--space-3);
+  margin: 0 var(--space-3);
 }
 
 .celebration svg {
@@ -692,9 +717,21 @@
     padding-inline: var(--space-4);
   }
 
-  .arrival,
   .support,
   .timeline {
     padding: var(--space-4);
+  }
+
+  .arrival-words {
+    min-block-size: 0;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .arrival-actions {
+    padding: 0 var(--space-4) var(--space-4);
+  }
+
+  .way-facts {
+    padding-inline: var(--space-4);
   }
 }

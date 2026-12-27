@@ -63,6 +63,31 @@ export const visitStateSchema = z.object({
 export type VisitState = z.infer<typeof visitStateSchema>;
 export type VisitOrder = VisitState['orders'][number];
 
+/** What the demo needs from the surge report for ops. A server without surges has no such report. */
+export const opsSurgeSchema = z.object({
+  enabled: z.boolean(),
+  surges: z.array(
+    z.object({
+      restaurant_location: locationSchema,
+      started_at: z.iso.datetime(),
+      radius_km: z.number(),
+      waiting_orders: z.int(),
+    }),
+  ),
+});
+export const visitSurgeSchema = z.object({
+  available: z.boolean().describe('False when this server has no surges, or they are switched off'),
+  surges: z.array(
+    z.object({
+      restaurant_id: z.uuid(),
+      started_at: z.iso.datetime(),
+      radius_km: z.number(),
+      waiting_orders: z.int(),
+    }),
+  ),
+});
+export type VisitSurge = z.infer<typeof visitSurgeSchema>;
+
 export const rushStateSchema = z.object({
   phase: z.enum(['running', 'done', 'failed']),
   seconds: z.int(),

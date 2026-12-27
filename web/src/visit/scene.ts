@@ -1,4 +1,4 @@
-import type { Cast, VisitOrder, VisitState } from '../../../src/modules/demo/visits.schema.js';
+import type { Cast, VisitOrder, VisitState, VisitSurge } from '../../../src/modules/demo/visits.schema.js';
 import type { Order } from '../../../src/modules/orders/orders.schema.js';
 import { call, type Reply, wait } from '../api.js';
 import { Fleet, type Spot } from './fleet.js';
@@ -111,6 +111,15 @@ export class Scene {
       await call<VisitState>('GET', '/api/demo/visit', { token: this.key }),
       'The visit is not answering',
     );
+  }
+
+  /** The surge at this scene's restaurant, as the server sees it. */
+  async surge(): Promise<VisitSurge> {
+    const { available, surges } = needed(
+      await call<VisitSurge>('GET', '/api/demo/visit/surge', { token: this.key }),
+      'The surge report is not answering',
+    );
+    return { available, surges: surges.filter((one) => one.restaurant_id === this.cast.restaurant.id) };
   }
 
   /** Looks at the order until this finds something, or gives up. */

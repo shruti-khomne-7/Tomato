@@ -33,17 +33,19 @@ uniform vec3 mist;
 uniform vec2 mistFrom;
 uniform vec2 middle;
 uniform float alpha;
+uniform float bias;
+uniform float edge;
 out vec4 picture;
 
 float lit(vec3 normal) {
   vec3 at = inSun.xyz * 0.5 + 0.5;
   if (at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0) return 1.0;
-  float bias = 0.0006 + 0.0012 * (1.0 - max(0.0, dot(normal, sun)));
+  float gap = bias * (1.0 + 2.0 * (1.0 - max(0.0, dot(normal, sun))));
   float sum = 0.0;
   vec2 texel = 1.0 / vec2(textureSize(shadows, 0));
   for (int x = -1; x <= 1; x++) {
     for (int y = -1; y <= 1; y++) {
-      sum += texture(shadows, vec3(at.xy + vec2(x, y) * texel, at.z - bias));
+      sum += texture(shadows, vec3(at.xy + vec2(x, y) * texel, at.z - gap));
     }
   }
   return sum / 9.0;
@@ -69,6 +71,8 @@ void main() {
   vec3 sky = mix(vec3(0.66, 0.6, 0.6), vec3(0.76, 0.75, 0.8), normal.y * 0.5 + 0.5);
   vec3 seen = base * (sky + light * vec3(0.42, 0.38, 0.3));
   float far = smoothstep(mistFrom.x, mistFrom.y, distance(spot.xz, middle));
+  // Outside the last street there is nothing but mist.
+  far = max(far, smoothstep(edge, edge + 1.6, max(abs(spot.x), abs(spot.z))));
   picture = vec4(mix(seen, mist, far), alpha);
 }`;
 

@@ -6,17 +6,17 @@ import {
   etaFigure,
   headlineFor,
   isFinished,
-  kmToNextStop,
   lateMinutes,
-  type LiveUpdate,
-  progress,
 } from '../track/describeOrder.js';
 import type { Following } from '../track/following.js';
 import { useOrder } from '../track/useOrder.js';
+import type { TownView } from '../town/Stage.js';
+import { roadKm } from '../town/streets.js';
+import { TownMap } from '../town/TownMap.js';
+import { wayLeft } from '../track/wayLeft.js';
 import { Scooter } from '../ui/Drawings.js';
-import { Route } from '../ui/Route.js';
 import { Tomato } from '../ui/Logo.js';
-import { riderName } from '../visit/names.js';
+import { kitchenAt, kitchenIndex, pointOf, riderName } from '../visit/names.js';
 import { pay, setStatus } from '../visit/playOrder.js';
 import { useOpenVisit } from '../visit/VisitProvider.js';
 import { SupportChat } from './SupportChat.js';
@@ -42,27 +42,27 @@ export function Tracking({ order, onDone }: { order: VisitOrder; onDone: () => v
 
   return (
     <div className="page tracking" ref={top} tabIndex={-1}>
-      <div className="tracking-main">
         <section className="card arrival" aria-labelledby="arrival-title">
           <Arrival order={order} status={status} following={following} />
+          {status !== 'CANCELLED' && <Way order={order} status={status} following={following} />}
+          <div className="arrival-actions">
           {live.phase === 'unreachable' && (
             <p className="notice" role="status">
               The server is not answering. Trying again every 3 seconds.
             </p>
           )}
           <Actions order={order} status={status} onChanged={refresh} onDone={onDone} />
+          </div>
         </section>
-        {following?.update.rider_id && !isFinished(status) && (
-          <RiderCard following={following} />
-        )}
-        <Timeline order={order} status={status} />
-      </div>
+      <div className="tracking-side">
+      <Timeline order={order} status={status} />
       <SupportChat
         orderId={order.id}
         status={status}
         minutesLeft={following?.update.eta_minutes ?? null}
         late={following ? lateMinutes(following.order, following.update, following.receivedAt) : 0}
       />
+      </div>
     </div>
   );
 }
@@ -77,24 +77,24 @@ function Arrival(props: { order: VisitOrder; status: OrderStatus; following: Fol
       </div>
     );
   }
-  const { update, receivedAt, isConnected, order: plan, approachKm } = following;
+  const { update, receivedAt, isConnected, order: plan } = following;
   const eta = etaFigure(update);
   const late = lateMinutes(plan, update, receivedAt);
   const isDelivered = status === 'DELIVERED';
   const title = !order.paid && status === 'PLACED' ? 'Pay to send it to the kitchen' : headlineFor(update);
 
   return (
-    <>
       <div className="arrival-words">
-        <h1 id="arrival-title" aria-live="polite">
-          {title}
-        </h1>
         {isDelivered && <Celebration />}
         {eta && (
           <p className="arrival-eta">
             <span className="arrival-figure">{eta.figure}</span> {eta.unit}
           </p>
         )}
+        <div>
+        <h1 id="arrival-title" aria-live="polite">
+          {title}
+        </h1>
         {status !== 'CANCELLED' && (
           <p>
             {update.eta_at && `Expected at ${clock(update.eta_at)}. `}
@@ -104,18 +104,11 @@ function Arrival(props: { order: VisitOrder; status: OrderStatus; following: Fol
           </p>
         )}
         {status === 'CANCELLED' && <p>Nothing will be delivered.</p>}
+        </div>
         <p className="notice" role="status">
           {!isConnected && !isFinished(status) && 'Connection lost. This is the last known state. Reconnecting.'}
         </p>
       </div>
-      {status !== 'CANCELLED' && (
-        <Route
-          covered={isDelivered ? null : progress(plan, update, approachKm)}
-          isDelivered={isDelivered}
-          isLive={isConnected}
-        />
-      )}
-    </>
   );
 }
 
@@ -213,27 +206,62 @@ function Actions(props: {
   );
 }
 
-function RiderCard({ following }: { following: Following }) {
+/** The town with the rider in it. Their place comes from the live stream, which has it from their pings. */
+function Way(props: { order: VisitOrder; status: OrderStatus; following: Following | null }) {
+  const { order, status, following } = props;
   const { visit } = useOpenVisit();
-  const { update, order } = following;
-  const index = visit.cast.riders.findIndex(({ id }) => id === update.rider_id);
-  const km = kmToNextStop(order, update);
-  return (
-    <section className="card rider-card" aria-label="Your rider">
-      <Scooter size={64} />
-      <div>
-        <h2>{riderName(index)}</h2>
-        <p>{whereabouts(update, km)}</p>
-      </div>
-    </section>
-  );
-}
+  const { cast } = visit;
+  const kitchen = kitchenAt(kitchenIndex(cast, order.restaurant_id));
+  const home = pointOf(cast, order.delivery);
+  const place = following?.update.rider_location ?? null;
+  const riderId = following?.update.rider_id ?? order.rider_id;
+  const name = riderName(cast.riders.findIndex(({ id }) => id === riderId));
+  const isDelivered = status === 'DELIVERED';
+  // The last message has no rider any more. They have just been at the door.
+  const rider = isDelivered && riderId !== null ? home : place && pointOf(cast, place);
+  const way = wayLeft(status, rider, kitchen.at, home);
 
-function whereabouts({ status, rider_location }: LiveUpdate, km: number | null): string {
-  if (!rider_location || km === null) return 'Has the order. No position yet';
-  const last = rider_location.online ? '' : `. No signal since ${clock(rider_location.last_seen_at)}`;
-  if (km < 0.05) return `${status === 'PICKED_UP' ? 'At your door' : 'At the restaurant'}${last}`;
-  return `${distance(km)} from ${status === 'PICKED_UP' ? 'you' : 'the restaurant'}${last}`;
+  const view: TownView = {
+    look: 'street',
+    riders: rider && riderId !== null ? [{ id: riderId, name, at: rider, isFaint: place?.online === false }] : [],
+    pins: [
+      { id: 'kitchen', at: kitchen.at, name: kitchen.name, kind: 'restaurant', colour: kitchen.colour },
+      { id: 'home', at: home, name: 'You', kind: 'home', colour: 'leaf' },
+    ],
+    trails: isDelivered
+      ? []
+      : way && riderId !== null
+        ? [{ from: riderId, goals: way.goals, colour: 'tomato' }]
+        : [{ from: kitchen.at, goals: [home], colour: 'tomato' }],
+    rings: [],
+  };
+  const says = !way
+    ? isDelivered
+      ? 'At your door'
+      : `${kitchen.name} is ${distance(roadKm(kitchen.at, home))} from you by road. No rider yet`
+    : status === 'PICKED_UP'
+      ? `${distance(way.km)} left to your door`
+      : `${distance(roadKm(rider ?? kitchen.at, kitchen.at))} to ${kitchen.name}, then ${distance(roadKm(kitchen.at, home))} to you`;
+  const silent = place?.online === false ? `. No signal since ${clock(place.last_seen_at)}` : '';
+
+  return (
+    <div className="way">
+      <TownMap view={view} label={`Map of the town. ${says}${silent}.`} className="way-map" />
+      <div className="way-facts">
+        <Scooter size={56} />
+        <p>
+          {riderId !== null && (
+            <>
+              <strong>{name}</strong>
+              <br />
+            </>
+          )}
+          {says}
+          {silent}
+        </p>
+      </div>
+    </div>
+  );
 }
 
 const STEPS: { status: OrderStatus; done: string; next: string }[] = [

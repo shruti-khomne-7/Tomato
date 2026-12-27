@@ -1,5 +1,5 @@
 import type { TrackedOrder } from '../../../src/modules/orders/orders.schema.js';
-import { describeUpdate, kmToNextStop, type LiveUpdate } from './describeOrder.js';
+import { describeUpdate, type LiveUpdate } from './describeOrder.js';
 
 export interface TimelineEntry {
   id: number;
@@ -16,7 +16,6 @@ export interface Following {
   receivedAt: Date;
   /** How many messages the stream has sent. */
   received: number;
-  approachKm: number;
   timeline: TimelineEntry[];
   isConnected: boolean;
 }
@@ -49,17 +48,12 @@ export function receive(
   at: Date,
 ): Following {
   const received = (before?.received ?? 0) + 1;
-  const isApproaching = update.status === 'READY';
   return {
     phase: 'following',
     order,
     update,
     receivedAt: at,
     received,
-    approachKm: Math.max(
-      before?.approachKm ?? 0,
-      isApproaching ? (kmToNextStop(order, update) ?? 0) : 0,
-    ),
     timeline: addToTimeline(before, order, update, at, received),
     isConnected: true,
   };

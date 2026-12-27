@@ -1,8 +1,10 @@
-import { type CSSProperties, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Point } from '../../../src/modules/demo/town.js';
 import type { VisitOrder } from '../../../src/modules/demo/visits.schema.js';
 import { call } from '../api.js';
+import type { Pin, TownRider, TownView } from '../town/Stage.js';
 import { roadKm } from '../town/streets.js';
+import { TownMap } from '../town/TownMap.js';
 import { distance } from '../track/describeOrder.js';
 import { House, Scooter, Shop } from '../ui/Drawings.js';
 import { Ring } from '../ui/Ring.js';
@@ -23,6 +25,7 @@ import './rider.css';
 const OFFER_SECONDS = 30;
 const SILENT_SECONDS = 60;
 const CAPACITY = 2;
+const RADIUS_KM = 5;
 /** Places to stand, in km from the restaurant. Riders are only asked within 5 km. */
 const PLACES = [
   { km: 0.3, label: '300 m' },
@@ -131,7 +134,7 @@ export function RiderPage({ index }: { index: number }) {
         </div>
         <Jobs index={index} jobs={jobs} spot={spot} />
       </div>
-      <Around index={index} kitchen={kitchen} />
+      <Around index={index} kitchen={kitchen} jobs={jobs} pending={pending.map(({ order }) => order)} />
     </div>
   );
 }
@@ -349,55 +352,79 @@ function Jobs({ index, jobs, spot }: { index: number; jobs: VisitOrder[]; spot: 
   );
 }
 
-/** Where the three riders are around the restaurant, and a way to put this one elsewhere. */
-function Around({ index, kitchen }: { index: number; kitchen: number }) {
-  const { visit, fleet } = useOpenVisit();
+/** The town with all three riders where the server last heard them, and a way to stand elsewhere. */
+function Around(props: { index: number; kitchen: number; jobs: VisitOrder[]; pending: VisitOrder[] }) {
+  const { index, kitchen, jobs, pending } = props;
+  const { visit, state, fleet } = useOpenVisit();
+  const { cast } = visit;
   const { at: shop, name } = kitchenAt(kitchen);
-  const far = (point: Point) => straightKm(point, shop);
   const here = visit.spots[index];
-  /** Up to 10 km. Farther riders stand at the edge. */
-  const share = (km: number) => Math.min(10, km) / 10;
+  const mine = cast.riders[index]?.id ?? '';
+  const work = jobs.length > 0 ? jobs : pending;
+  const far = (point: Point) => distance(straightKm(point, shop));
+
+  const everybody: TownRider[] = cast.riders.map(({ id }, at) => {
+    const known = state?.riders.find((one) => one.id === id);
+    const point = known?.location ? pointOf(cast, known.location) : null;
+    return {
+      id,
+      name: at === index ? `${riderName(at)}, me` : riderName(at),
+      at: point,
+      ...(point && { note: known?.online === true ? `${far(point)} away` : 'offline' }),
+      isFaint: at !== index,
+    };
+  });
+  // With something to do, only this rider and their way.
+  const riders = work.length > 0 ? everybody.filter(({ id }) => id === mine).map(({ id, name: who, at }) => ({ id, name: who, at })) : everybody;
+  // Collect everything first, then bring it, the nearest home first.
+  const collect = [...new Set(work.filter(({ status }) => status === 'READY').map(({ restaurant_id }) => kitchenIndex(cast, restaurant_id)))];
+  const homes = work.map(({ delivery }) => pointOf(cast, delivery));
+  const goals = [...collect.map((one) => kitchenAt(one).at), ...homes];
+  const pins: Pin[] = [
+    ...(work.length > 0 ? collect : [kitchen]).map((one) => ({
+      id: `kitchen-${one}`,
+      at: kitchenAt(one).at,
+      name: kitchenAt(one).name,
+      kind: 'restaurant' as const,
+      colour: kitchenAt(one).colour,
+    })),
+    ...homes.map((at, one) => ({ id: `home-${one}`, at, name: homes.length > 1 ? `Customer ${one + 1}` : 'Customer', kind: 'home' as const, colour: 'leaf' })),
+  ];
+  const isBatched = jobs.length > 1;
+  const view: TownView = {
+    look: work.length > 0 ? 'street' : 'above',
+    riders,
+    pins,
+    trails: work.length > 0 ? [{ from: mine, goals, colour: isBatched ? 'plum' : 'tomato' }] : [],
+    rings: work.length > 0 ? [] : [{ middle: shop, km: RADIUS_KM, colour: 'plum', name: '5 km' }],
+  };
+  const label = everybody
+    .map(({ name: who, note }) => `${who}: ${note ?? 'no position yet'}`)
+    .join('. ');
+
   return (
     <section className="card around" aria-labelledby="around-title">
-      <h2 id="around-title">Where I am</h2>
-      <p className="soft">
-        Only riders within 5 km of {name} are asked, the nearest first. Measured through the air.
-      </p>
-      <ul className="lanes">
-        {visit.spots.map((spot, at) => (
-          <li key={riderName(at)} className={at === index ? 'lane-me' : ''}>
-            <span className="lane-name">
-              {riderName(at)}, {distance(far(spot))}
-              {spot.online ? '' : ', app off'}
-              {far(spot) > 5 && ', outside'}
-            </span>
-            <span className="lane" aria-hidden="true">
-              <span
-                className="lane-carrier"
-                style={{ '--at': share(far(spot)) } as CSSProperties}
+      <TownMap view={view} label={`Map of the town. ${label}.`} className="around-map" />
+      <div className="around-words">
+        <h2 id="around-title">Where I am</h2>
+        <p className="soft">
+          Riders within 5 km of {name} are asked, the nearest first. Put me somewhere else to try it:
+        </p>
+        <div role="group" aria-label={`Put me this far from ${name}`} className="places">
+          {PLACES.map(({ km, label: words }) => {
+            const place = southOf(shop, km);
+            return (
+              <button
+                key={km}
+                type="button"
+                aria-pressed={here !== undefined && isSamePlace(here, place)}
+                onClick={() => void fleet.place(index, place)}
               >
-                <span className="lane-rider">
-                  <Scooter size={36} />
-                </span>
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div role="group" aria-label={`Put me this far from ${name}`} className="places">
-        {PLACES.map(({ km, label }) => {
-          const place = southOf(shop, km);
-          return (
-            <button
-              key={km}
-              type="button"
-              aria-pressed={here !== undefined && isSamePlace(here, place)}
-              onClick={() => void fleet.place(index, place)}
-            >
-              {label}
-            </button>
-          );
-        })}
+                {words}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

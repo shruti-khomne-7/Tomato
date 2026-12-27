@@ -73,16 +73,16 @@ export function viewOf(camera: Camera, aspect: number): Matrix {
   return multiply(projection, look(eye, middle, [0, 1, 0]));
 }
 
+export const SUN_DEPTH_KM = 12;
 /** From the sun, straight onto a square of the town. For the shadows. */
 export function sunView(sun: Vector, middle: Point, halfKm: number): Matrix {
   const target: Vector = [middle.x, 0, -middle.y];
   const eye: Vector = [target[0] + sun[0] * 6, sun[1] * 6, target[2] + sun[2] * 6];
   const size = 1 / halfKm;
-  const depth = 12;
   const projection = new Float32Array([
     size, 0, 0, 0,
     0, size, 0, 0,
-    0, 0, -2 / depth, 0,
+    0, 0, -2 / SUN_DEPTH_KM, 0,
     0, 0, -1, 1,
   ]);
   return multiply(projection, look(eye, target, [0, 1, 0]));

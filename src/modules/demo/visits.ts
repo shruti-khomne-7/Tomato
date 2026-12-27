@@ -13,7 +13,14 @@ import { classifyDelay } from '../support/delay.js';
 import type { LateOrders } from '../support/late-orders.js';
 import { describeLive, loadFacts } from '../tracking/order-facts.js';
 import { RESTAURANTS_AT, toLocation } from './town.js';
-import type { Cast, PaymentEvidence, PaymentKind, VisitState } from './visits.schema.js';
+import {
+  type Cast,
+  opsSurgeSchema,
+  type PaymentEvidence,
+  type PaymentKind,
+  type VisitState,
+  type VisitSurge,
+} from './visits.schema.js';
 
 /** Enough for a whole jury at once. Each open page asks for the state every 1.5 seconds. */
 const MAX_VISITS = 60;
@@ -252,6 +259,32 @@ export class Visits {
     });
     orders.sort((a, b) => b.late_minutes - a.late_minutes);
     return { total: orders.length, counts, orders };
+  }
+
+  /**
+   * Surges at the restaurants of this visit, taken from the real report for ops. The admin token
+   * is made here and used here. It never leaves the server.
+   */
+  async surge(visitId: string): Promise<VisitSurge> {
+    const { app, db } = this.deps;
+    const url = '/api/admin/surge';
+    if (!app.hasRoute({ method: 'GET', url })) return { available: false, surges: [] };
+    const token = signToken(app, { id: visitId, role: 'admin' });
+    const reply = await app.inject({ url, headers: { authorization: `Bearer ${token}` } });
+    if (reply.statusCode !== 200) throw new Error(`The surge report answered ${reply.statusCode}`);
+    const report = opsSurgeSchema.parse(reply.json());
+    const { rows } = await db.query<Location & { id: string }>(
+      `SELECT r.id, r.lat, r.lng FROM demo_users d JOIN restaurants r ON r.id = d.user_id
+       WHERE d.visit_id = $1 AND d.purpose = 'sample'`,
+      [visitId],
+    );
+    return {
+      available: report.enabled,
+      surges: report.surges.flatMap(({ restaurant_location: { lat, lng }, ...surge }) => {
+        const mine = rows.find((one) => one.lat === lat && one.lng === lng);
+        return mine ? [{ restaurant_id: mine.id, ...surge }] : [];
+      }),
+    };
   }
 
   /**

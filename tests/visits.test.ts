@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { registerTokens, requireRole } from '../src/modules/auth/tokens.js';
 import { placeNumber, Visits } from '../src/modules/demo/visits.js';
 import type { Cast, PaymentEvidence, RushState, VisitState } from '../src/modules/demo/visits.schema.js';
 import type { Order, TrackedOrder } from '../src/modules/orders/orders.schema.js';
@@ -141,6 +143,38 @@ describe('a visit', () => {
     expect(await paid()).toBe(200);
     const { rows } = await world.db.query('SELECT 1 FROM payments WHERE order_id = $1', [order.id]);
     expect(rows).toHaveLength(1);
+  });
+
+  it('shows surges of its own restaurants only, and never the token it reads them with', async () => {
+    const mine = await newVisit();
+    const theirs = await newVisit();
+    const { app } = world.server;
+    const url = '/api/admin/surge';
+    const reply = await call('GET', '/api/demo/visit/surge', mine.key);
+    expect(reply.json()).toEqual({ available: app.hasRoute({ method: 'GET', url }), surges: [] });
+    expectError(await call('GET', '/api/demo/visit/surge', mine.cast.customer.token), 404, 'VISIT_ENDED');
+
+    // The real report comes with the surge feature. This one has the same shape.
+    const second = mine.cast.restaurants[1];
+    if (!second) throw new Error('A restaurant is missing');
+    const details = { started_at: '2026-12-27T14:30:00.000Z', radius_km: 7, waiting_orders: 9 };
+    const surges = [second.location, theirs.cast.restaurant_location].map((restaurant_location) => ({
+      restaurant_location,
+      ...details,
+      free_places_nearby: 0,
+    }));
+    const other = createApp('silent');
+    await registerTokens(other, testConfig().jwtSecret);
+    other.get(url, { onRequest: requireRole('admin') }, () => ({ enabled: true, active: true, surges }));
+    const redis = await connectRedis(TEST_REDIS_URL, silentLog(), { offlineQueue: false });
+    const locations = new LocationStore(redis, 5);
+    const visits = new Visits({ app: other, db: world.db, locations, webhookSecret: 'unused' });
+    expect(await visits.surge(await visits.open(mine.key))).toEqual({
+      available: true,
+      surges: [{ restaurant_id: second.id, ...details }],
+    });
+    await other.close();
+    await redis.quit();
   });
 
   it('is out of reach of every other visit and of contest riders', () => {

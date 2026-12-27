@@ -1,8 +1,10 @@
 import type { Point } from '../../../../src/modules/demo/town.js';
 import type { Plan } from '../plan.js';
+import { EDGE_KM } from '../streets.js';
 import {
   type Camera,
   type Matrix,
+  SUN_DEPTH_KM,
   sunView,
   toPicture,
   type Vector,
@@ -71,6 +73,8 @@ export class TownPainter {
   private readonly sheet: { array: WebGLVertexArrayObject; buffer: WebGLBuffer };
   private readonly places = new Map<string, WebGLUniformLocation | null>();
   private sunMatrix = NOTHING;
+  /** Grows with the area one dot of the shadow map covers, or flat ground would shade itself. */
+  private bias = 0;
   private sunnyAt: { middle: Point; half: number } | null = null;
   view = NOTHING;
 
@@ -137,6 +141,8 @@ export class TownPainter {
     gl.uniform2f(at('mistFrom'), ...mist);
     gl.uniform2f(at('middle'), target.x, -target.y);
     gl.uniform1f(at('alpha'), 1);
+    gl.uniform1f(at('bias'), this.bias);
+    gl.uniform1f(at('edge'), EDGE_KM);
     gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
     this.drawShape(this.houses, NOTHING);
 
@@ -202,6 +208,7 @@ export class TownPainter {
     if (isFine) return;
     this.sunnyAt = { middle: target, half: half * 1.15 };
     this.sunMatrix = sunView(SUN, target, half * 1.3);
+    this.bias = 0.0003 + (half * 1.3 * 2 * 1.2) / SHADOW_SIZE / SUN_DEPTH_KM;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFrame);
     gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
     gl.clear(gl.DEPTH_BUFFER_BIT);

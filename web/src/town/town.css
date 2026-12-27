@@ -86,3 +86,10 @@
 .town-choice:hover {
   background: var(--white);
 }
+
+/* Seen from far above, the town is as wide as a phone and no higher. */
+@media (max-width: 44rem) {
+  .town.town-above {
+    block-size: 94vi;
+  }
+}

@@ -1,6 +1,6 @@
 .rider-page {
   display: grid;
-  grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
 }
@@ -106,8 +106,7 @@
 }
 
 .missed,
-.waiting,
-.around {
+.waiting {
   display: grid;
   gap: var(--space-3);
   padding: var(--space-5);
@@ -152,47 +151,19 @@
   padding-inline: var(--space-3);
 }
 
-.lanes {
-  display: grid;
-  gap: var(--space-4);
-  margin-block-start: var(--space-3);
-}
-
-.lane-name {
-  font-size: var(--text-s);
-}
-
-.lane-me .lane-name {
-  color: var(--plum);
-  font-weight: 700;
-}
-
-/* The restaurant is on the left. The 5 km around it are darker. */
-.lane {
-  position: relative;
-  display: block;
-  block-size: 8px;
-  margin: 1.75rem 1rem 0;
-  background: linear-gradient(to right, var(--ink-soft) 50%, var(--line) 50%);
-  border-radius: 4px;
-}
-
-.lane-carrier {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 4px;
-  transform: translateX(calc(var(--at) * 100%));
-  transition: transform 1s linear;
-}
-
-.lane-rider {
-  display: block;
-  inline-size: max-content;
-  transform: translateX(-50%);
-}
-
 .around {
-  overflow-x: clip;
+  padding: 0;
+  overflow: hidden;
+}
+
+.around-map {
+  block-size: clamp(20rem, 58svh, 36rem);
+}
+
+.around-words {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5) var(--space-5);
 }
 
 .places {

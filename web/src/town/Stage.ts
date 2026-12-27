@@ -75,6 +75,8 @@ const JUMP_KM = 2.5;
 const SCOOTER_KM = 0.19;
 const SMALLEST_SCOOTER = 38;
 const MARGINS: Margins = { top: 76, right: 64, bottom: 40, left: 64 };
+const PHONE_MARGINS: Margins = { top: 70, right: 24, bottom: 40, left: 24 };
+const PHONE_WIDTH = 480;
 
 /** One rider between two pings. They cover the way along the streets, not through the houses. */
 class Ride {
@@ -164,6 +166,8 @@ export class Stage {
   private isVisible = true;
   /** How long the latest pictures took to come, for weak phones. */
   readonly pauses: number[] = [];
+  /** How many times larger than in the town the scooters are drawn, so they can be seen from far. */
+  times = 1;
 
   constructor(private readonly options: Options) {}
 
@@ -248,7 +252,7 @@ export class Stage {
     ];
     if (points.length === 0) points.push({ x: 0, y: 0 });
     const look = this.options.isFlat ? { turn: 0, pitch: STRAIGHT_DOWN } : LOOKS[view.look];
-    this.goal = fit(points, look, size, MARGINS, 2.6);
+    this.goal = fit(points, look, size, size.width < PHONE_WIDTH ? PHONE_MARGINS : MARGINS, 2.6);
     if (!this.camera || !this.options.mayMove) this.camera = this.goal;
   }
 
@@ -346,6 +350,7 @@ export class Stage {
     const size = this.options.size();
     const pixelsPerKm = size.height / (2 * camera.distance * FIELD);
     const times = Math.max(1, SMALLEST_SCOOTER / pixelsPerKm / SCOOTER_KM);
+    this.times = times;
     const wide = Math.max(0.055, 7 / pixelsPerKm);
     const ribbons = view.trails.flatMap(({ from, goals, colour }): Ribbon[] => {
       const ride = typeof from === 'string' ? this.rides.get(from) : undefined;

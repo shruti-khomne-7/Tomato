@@ -6,10 +6,9 @@ import {
   headlineFor,
   lateMinutes,
   type LiveUpdate,
-  progress,
-  RESTAURANT_AT,
 } from '../web/src/track/describeOrder.js';
 import { type Following, receive } from '../web/src/track/following.js';
+import { wayLeft } from '../web/src/track/wayLeft.js';
 
 const north = (km: number) => ({ lat: 18.52 + km / 111.195, lng: 73.85 });
 const plan = {
@@ -77,25 +76,23 @@ describe('being late', () => {
   });
 });
 
-describe('the line', () => {
-  const at = (changes: Partial<LiveUpdate>, approachKm = 1) =>
-    progress(plan, update(changes), approachKm);
+describe('the way that is left', () => {
+  const kitchen = { x: 0, y: 0 };
+  const home = { x: 1.2, y: 1.95 };
 
-  it('has no marker without a rider', () => {
-    expect(at({ status: 'READY' })).toBeNull();
+  it('is unknown without a rider, and over when the food is there', () => {
+    expect(wayLeft('READY', null, kitchen, home)).toBeNull();
+    expect(wayLeft('ACCEPTED', { x: 1, y: 0 }, kitchen, home)).toBeNull();
+    expect(wayLeft('DELIVERED', home, kitchen, home)).toBeNull();
   });
 
-  it('follows the distance covered, first to the restaurant and then to the customer', () => {
-    expect(at({ status: 'READY', rider_location: riderAt(-1) })).toBeCloseTo(0);
-    expect(at({ status: 'READY', rider_location: riderAt(-0.5) })).toBeCloseTo(RESTAURANT_AT / 2);
-    expect(at({ status: 'PICKED_UP', rider_location: riderAt(0) })).toBeCloseTo(RESTAURANT_AT);
-    expect(at({ status: 'PICKED_UP', rider_location: riderAt(2) })).toBeCloseTo(1);
-    expect(at({ status: 'DELIVERED' })).toBe(1);
-  });
-
-  it('never leaves the line when the rider takes a longer way', () => {
-    expect(at({ status: 'READY', rider_location: riderAt(-3) })).toBe(0);
-    expect(at({ status: 'PICKED_UP', rider_location: riderAt(-3) })).toBe(RESTAURANT_AT);
+  it('goes over the restaurant first, along the streets, and gets shorter to nothing', () => {
+    const start = wayLeft('READY', { x: -0.55, y: 0 }, kitchen, home);
+    expect(start?.goals).toEqual([kitchen, home]);
+    expect(start?.km).toBeCloseTo(0.55 + 3.15); // up, across to the bridge, over it, and back east
+    expect(wayLeft('PICKED_UP', kitchen, kitchen, home)?.km).toBeCloseTo(3.15);
+    expect(wayLeft('PICKED_UP', { x: 0.6, y: 1.5 }, kitchen, home)?.km).toBeCloseTo(1.05);
+    expect(wayLeft('PICKED_UP', home, kitchen, home)?.km).toBeCloseTo(0);
   });
 });
 
