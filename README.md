@@ -15,31 +15,26 @@ The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the reasons behind the design
 | Everything on your machine | [Run it](#run-it) |
 | Tests | [Check](#check) |
 
+## What is built
+
+| Part of the brief | Status | See it |
+|---|---|---|
+| **M1** Roles, validation, one error format | Live | [Accounts](#accounts-and-roles), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
+| **M2** Order states, no duplicate orders | Live | [Orders](#orders), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
+| **M3** Rider locations, offline after 60 seconds | Live | [Rider locations](#rider-locations), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
+| **M4** Nearest rider, 30-second offers, no double assignment | Live | [Dispatch](#dispatch), [guided demos](https://tomato-production-ad893690.up.railway.app/demos) |
+| **M5** Live tracking with an ETA | Live | [Live tracking](#live-tracking), [customer login](https://tomato-production-ad893690.up.railway.app) |
+| **M6** Signed payments, forged and replayed ones have no effect | Live | [Payments](#payments), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
+| **M7** AI support from real data, delay reasons | Live | [Support](#support), [guided demos](https://tomato-production-ad893690.up.railway.app/demos) |
+| **G1** Tests for dispatch races | Done | [dispatch-races.test.ts](tests/dispatch-races.test.ts) |
+| **G2** Simulator, 200 orders and 100 moving riders | Done | [Simulator](#simulator) |
+| **Bonus** Batching two orders on one route | Live | [Dispatch](#dispatch), [guided demos](https://tomato-production-ad893690.up.railway.app/demos) |
+| **Bonus** Rate limiting | Live | [Rate limits](#rate-limits), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
+| **Bonus** Surge-aware assignment | Not built | Next on the list |
+
+On 27 December 2026 the contest run against the live server delivered 300 of 300 orders, with no double assignment and no rider over capacity.
+
 ## Architecture
-
-```mermaid
-flowchart LR
-  customer[Customer] -->|order, track| api
-  restaurant[Restaurant] -->|accept, ready| api
-  rider[Rider] -->|ping, accept offer| api
-  provider[Payment provider] -->|signed webhook| api
-
-  subgraph app[One Node.js process]
-    api[HTTP API]
-    gateway[Tracking gateway, SSE]
-    worker[Dispatch worker]
-  end
-
-  api -->|orders, payments, accepts| pg[(Postgres)]
-  api -->|dispatch job| queue[(Redis: BullMQ queue)]
-  api -->|pings| geo[(Redis: GEO positions)]
-  queue --> worker
-  worker -->|nearest riders| geo
-  worker -->|offers, under row locks| pg
-  api -.->|changes, over pub/sub| gateway
-  worker -.-> gateway
-  gateway -->|live position and ETA| customer
-```
 
 Postgres is the source of truth for orders, offers, payments and rider load. Redis is for speed: positions, the job queue and messages between the parts. Losing Redis loses no order.
 
@@ -314,6 +309,11 @@ The contest run was repeated with 20 visitors and two rushes at a time beside it
 ```
 
 Everything except `answer` comes straight from the database. With a `GEMINI_API_KEY`, Gemini writes the answer after looking the facts up with tools (`"source": "ai"`). If its answer does not match the facts, or there is no key, a timeout or a rate limit, a template built from the same facts is sent (`"source": "template"`).
+
+A real answer from the live server, written by Gemini on 27 December 2026 for an order that had just been placed:
+
+> **Where is my order?**
+> Your order is placed and waiting for the restaurant. It is expected to arrive in 25 minutes!
 
 On Gemini's free tier, Google may use the text it receives to improve its products. It gets the question, the order ID and the facts above, but no names, addresses or items.
 
