@@ -249,6 +249,49 @@ describe('placing an order', () => {
   });
 });
 
+describe('a delivery that is not coordinates', () => {
+  const NAMES = ['delivery', 'dropoff', 'drop', 'delivery_location', 'deliveryLocation'];
+  const ADDRESSES = [
+    ['a written address', 'Flat 4, MG Road, Pune'],
+    ['an address in parts', { street: 'MG Road', city: 'Pune' }],
+    ['nothing', null],
+    ['a number', 7],
+  ] as const;
+
+  it.each(NAMES)('%s is ignored, and the order goes to the restaurant', async (name) => {
+    for (const [what, value] of ADDRESSES) {
+      const response = await world.place({ [name]: value });
+      expect(response.statusCode, what).toBe(201);
+      expect(response.json<Order>().delivery, what).toEqual(NEAR);
+    }
+  });
+
+  it.each(NAMES)('%s off the map, or only half there, is still refused', async (name) => {
+    const broken = [{ lat: 91, lng: 73 }, { lat: 18, lng: 181 }, { lat: 18 }, { lat: '18', lng: 73 }];
+    for (const value of broken) {
+      const response = await world.place({ [name]: value });
+      expectError(response, 400, 'VALIDATION_ERROR');
+      expect(response.body).toContain(name);
+    }
+  });
+
+  it('gives way to coordinates sent under another name', async () => {
+    const dropoff = { lat: 18.6, lng: 73.7 };
+    const response = await world.place({ delivery: 'MG Road', dropoff });
+    expect(response.statusCode).toBe(201);
+    expect(response.json<Order>().delivery).toEqual(dropoff);
+  });
+
+  it('still belongs to the request, so a changed address needs a new Idempotency-Key', async () => {
+    const key = randomUUID();
+    const first = await world.place({ delivery: 'MG Road' }, { key });
+    const again = await world.place({ delivery: 'MG Road' }, { key });
+    expect([again.statusCode, again.json<Order>().id]).toEqual([200, first.json<Order>().id]);
+    const moved = await world.place({ delivery: 'FC Road' }, { key });
+    expectError(moved, 409, 'IDEMPOTENCY_KEY_REUSED');
+  });
+});
+
 describe('Idempotency-Key', () => {
   it('creates one order from 20 parallel requests', async () => {
     const key = randomUUID();

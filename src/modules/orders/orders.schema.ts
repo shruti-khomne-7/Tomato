@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { locationSchema } from '../../shared/location.js';
+import { type Location, locationSchema } from '../../shared/location.js';
 import { rupeesSchema, toPaise } from '../../shared/money.js';
 
 export const orderStatusSchema = z.enum([
@@ -54,6 +54,33 @@ function checkNames(
   }
 }
 
+/** Anything with a lat or lng is meant as coordinates. A written address, for example, is not. */
+const isMeantAsCoordinates = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null && ('lat' in value || 'lng' in value);
+
+/**
+ * Where to deliver. Coordinates must be on the map. Anything else has no effect, like any other
+ * field we do not know, and the order goes to the restaurant's own location.
+ */
+const deliverySchema = z
+  .unknown()
+  .superRefine((value, context) => {
+    if (!isMeantAsCoordinates(value)) return;
+    for (const issue of locationSchema.safeParse(value).error?.issues ?? []) {
+      context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
+    }
+  })
+  // For the docs, which cannot see the check above.
+  .meta({ type: 'object', properties: z.toJSONSchema(locationSchema).properties });
+
+type DeliveryName = (typeof NAMES.delivery)[number];
+function sentDeliveries(order: Partial<Record<DeliveryName, unknown>>) {
+  const places = NAMES.delivery.map((name) => [name, order[name]] as const);
+  return Object.fromEntries(
+    places.filter(([, value]) => isMeantAsCoordinates(value)),
+  ) as Partial<Record<DeliveryName, Location>>;
+}
+
 const otherNameFor = (name: string) => `Another name for ${name}`;
 
 /** An item as customers send it. */
@@ -103,20 +130,20 @@ export const createOrderSchema = z
         error: 'must cost more than 0 in total',
       })
       .refine((items) => sentTotalPaise(items) <= MAX_TOTAL_PAISE, 'must cost 1,000,000 or less'),
-    delivery: locationSchema
+    delivery: deliverySchema
       .optional()
       .describe(
-        "Defaults to the restaurant's own location. May also be called dropoff, drop, delivery_location or deliveryLocation",
+        "Coordinates. Without them, for example with a written address, the restaurant's own location is used. May also be called dropoff, drop, delivery_location or deliveryLocation",
       ),
     restaurantId: z.uuid().optional().describe(otherNameFor('restaurant_id')),
-    dropoff: locationSchema.optional().describe(otherNameFor('delivery')),
-    drop: locationSchema.optional().describe(otherNameFor('delivery')),
-    delivery_location: locationSchema.optional().describe(otherNameFor('delivery')),
-    deliveryLocation: locationSchema.optional().describe(otherNameFor('delivery')),
+    dropoff: deliverySchema.optional().describe(otherNameFor('delivery')),
+    drop: deliverySchema.optional().describe(otherNameFor('delivery')),
+    delivery_location: deliverySchema.optional().describe(otherNameFor('delivery')),
+    deliveryLocation: deliverySchema.optional().describe(otherNameFor('delivery')),
   })
   .superRefine((order, context) => {
     checkNames(order, NAMES.restaurant, context, { isRequired: true });
-    checkNames(order, NAMES.delivery, context, { isRequired: false });
+    checkNames(sentDeliveries(order), NAMES.delivery, context, { isRequired: false });
   })
   .meta({
     // For the docs. The main names are enough for everybody who reads them.
@@ -141,16 +168,23 @@ function withMainItemNames(sent: SentItem) {
 
 /** The same order under our names only, so every spelling is one and the same request. */
 export function withMainNames(sent: CreateOrder) {
-  const { restaurantId, dropoff, drop, delivery_location, deliveryLocation, ...order } = sent;
+  const { restaurantId, ...order } = sent;
   const restaurant_id = order.restaurant_id ?? restaurantId;
   if (restaurant_id === undefined) throw new Error('An order without a restaurant was validated');
-  const delivery =
-    order.delivery ?? dropoff ?? drop ?? delivery_location ?? deliveryLocation;
+  const [delivery] = Object.values(sentDeliveries(order));
+  const isDelivery = (name: string) => NAMES.delivery.some((other) => other === name);
+  const rest = Object.entries(order).filter(([name]) => !isDelivery(name));
+  // Not used for the order. Kept because a changed address with the same Idempotency-Key is a
+  // changed request, like a change in any other field we do not know.
+  const notCoordinates = NAMES.delivery
+    .map((name) => order[name])
+    .filter((value) => value !== undefined && !isMeantAsCoordinates(value));
   return {
-    ...order,
+    ...Object.fromEntries(rest),
     restaurant_id,
     items: sent.items.map(withMainItemNames),
     ...(delivery && { delivery }),
+    ...(notCoordinates.length > 0 && { notCoordinates }),
   };
 }
 
