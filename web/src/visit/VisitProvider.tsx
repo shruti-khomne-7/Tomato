@@ -133,7 +133,7 @@ export function VisitProvider({ children }: { children: ReactNode }) {
     };
   }, [fleet]);
 
-  const enter = useCallback(async () => {
+  const startVisit = useCallback(async () => {
     if (readVisit()) return null;
     const reply = await call<{ key: string; cast: Cast }>('POST', '/api/demo/visits');
     if (!reply.ok || !reply.body) {
@@ -147,6 +147,15 @@ export function VisitProvider({ children }: { children: ReactNode }) {
     save({ ...reply.body, spots: START_SPOTS });
     return null;
   }, [save]);
+
+  /** Pressing twice, or on two pages at once, still starts one visit. */
+  const entering = useRef<Promise<string | null> | null>(null);
+  const enter = useCallback(() => {
+    entering.current ??= startVisit().finally(() => {
+      entering.current = null;
+    });
+    return entering.current;
+  }, [startVisit]);
 
   const leave = useCallback(async () => {
     stopPlaying();

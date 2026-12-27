@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect } from 'react';
 import { CustomerPage } from './customer/CustomerPage.js';
+import { DemosPage } from './demos/DemosPage.js';
 import { HomePage } from './home/HomePage.js';
 import { Layout } from './layout/Layout.js';
 import { RiderPage } from './rider/RiderPage.js';
@@ -8,13 +9,23 @@ import { navigate, usePath } from './router.js';
 import { SystemPage } from './system/SystemPage.js';
 import { useVisit, VisitProvider } from './visit/VisitProvider.js';
 
-/** Sends people without a visit to the logins. */
+/** Opens a visit for people who come here directly, and sends them home when that fails. */
 function NeedsVisit({ children }: { children: ReactNode }) {
-  const { visit } = useVisit();
+  const { visit, hasEnded, enter } = useVisit();
   useEffect(() => {
-    if (!visit) navigate('/');
-  }, [visit]);
-  return visit && children;
+    if (visit) return;
+    if (hasEnded) navigate('/');
+    else
+      void enter().then((problem) => {
+        if (problem !== null) navigate('/');
+      });
+  }, [visit, hasEnded, enter]);
+  if (visit) return children;
+  return (
+    <p className="page" role="status">
+      Opening your sample accounts
+    </p>
+  );
 }
 
 function pageFor(path: string): ReactNode {
@@ -37,6 +48,12 @@ function pageFor(path: string): ReactNode {
       return (
         <NeedsVisit>
           <RiderPage key={path} index={Number(path.slice(-1)) - 1} />
+        </NeedsVisit>
+      );
+    case '/demos':
+      return (
+        <NeedsVisit>
+          <DemosPage />
         </NeedsVisit>
       );
     case '/system':

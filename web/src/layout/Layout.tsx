@@ -6,7 +6,10 @@ import { ROLES } from '../visit/roles.js';
 import { useVisit } from '../visit/VisitProvider.js';
 import './layout.css';
 
-const MORE: { path: string; name: string }[] = [{ path: '/system', name: 'System' }];
+const MORE: { path: string; name: string }[] = [
+  { path: '/demos', name: 'Demos' },
+  { path: '/system', name: 'System' },
+];
 
 /** The frame every page sits in. The roles appear once a visit is open. */
 export function Layout({ path, children }: { path: string; children: ReactNode }) {

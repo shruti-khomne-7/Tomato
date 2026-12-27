@@ -231,13 +231,6 @@
   animation: rise var(--calm) var(--ease);
 }
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(1rem);
-  }
-}
-
 .timeline {
   padding: var(--space-5);
 }
@@ -416,30 +409,6 @@
   gap: var(--space-4);
   max-block-size: 24rem;
   overflow-y: auto;
-}
-
-.said {
-  inline-size: fit-content;
-  max-inline-size: 90%;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--round-s);
-}
-
-.said-you {
-  margin-inline-start: auto;
-  background: var(--plum);
-  color: var(--white);
-}
-
-.said-support {
-  margin-block-start: var(--space-2);
-  background: var(--plum-soft);
-}
-
-.said-source {
-  margin-block-start: var(--space-1);
-  color: var(--plum);
-  font-size: var(--text-s);
 }
 
 .suggestions {
