@@ -7,7 +7,7 @@
   isolation: isolate;
 }
 
-.town-tour {
+.home > .town-tour {
   position: absolute;
   inset: 0;
   z-index: -2;

@@ -97,6 +97,7 @@ function Arrival(props: { order: VisitOrder; status: OrderStatus; following: Fol
         </h1>
         {status !== 'CANCELLED' && (
           <p>
+            {isDelivered && minutesTaken(order)}
             {update.eta_at && `Expected at ${clock(update.eta_at)}. `}
             {`Promised by ${clock(order.promised_at)}. `}
             {late > 0 && <span className="tag tag-late">Late by {late} min</span>}
@@ -110,6 +111,12 @@ function Arrival(props: { order: VisitOrder; status: OrderStatus; following: Fol
         </p>
       </div>
   );
+}
+
+/** "Ordered at 6:12, at your door at 6:14." Both times are the server's. */
+function minutesTaken({ created_at, history }: VisitOrder): string {
+  const at = history.find(({ status }) => status === 'DELIVERED')?.at;
+  return at === undefined ? '' : `Ordered at ${clock(created_at)}, at your door at ${clock(at)}. `;
 }
 
 /** Eight tomato seeds and a stamp, once. */
@@ -290,11 +297,14 @@ function Timeline({ order, status }: { order: VisitOrder; status: OrderStatus })
           const at = order.history.find((entry) => entry.status === step.status)?.at;
           const isDone = cancelled !== undefined || index <= reached;
           return (
-            <li key={step.status} className={isDone ? 'step-done' : ''}>
+            <li
+              key={step.status}
+              className={isDone ? 'step-done' : index === reached + 1 ? 'step-now' : ''}
+            >
               <span className="step-mark" />
               <span>
                 {isDone ? step.done : step.next}
-                <span className="sr-only">{isDone ? ', done' : ', still to come'}</span>
+                <span className="sr-only">{isDone ? ', done' : index === reached + 1 ? ', now' : ', still to come'}</span>
               </span>
               <span className="soft">{at && clock(at)}</span>
             </li>

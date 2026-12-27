@@ -6,7 +6,7 @@ import { mayMove } from '../town/choice.js';
 import { HOME } from '../town/plan.js';
 import { roadKm } from '../town/streets.js';
 import { distance } from '../track/describeOrder.js';
-import { DishArt, VegMark } from '../ui/Dishes.js';
+import { type Dish, DishArt, VegMark } from '../ui/Dishes.js';
 import { inColours, KITCHENS, kitchenAt, placeOf } from '../visit/names.js';
 import { useOpenVisit } from '../visit/VisitProvider.js';
 import { type Cart, cartItems, type MenuItem, MENUS } from './menu.js';
@@ -83,6 +83,7 @@ export function MenuScreen({ onOrdered }: { onOrdered: (order: Order) => void })
   const count = items.reduce((sum, { quantity }) => sum + quantity, 0);
   const total = items.reduce((sum, { quantity, price }) => sum + quantity * price, 0);
   const isMine = cart.kitchen === shown;
+  const inCart = (Object.keys(cart.amounts) as Dish[]).filter((dish) => (cart.amounts[dish] ?? 0) > 0).slice(-4);
 
   const change = (item: MenuItem, by: number, picture: Element | null) => {
     if (count > 0 && !isMine) {
@@ -211,6 +212,14 @@ export function MenuScreen({ onOrdered }: { onOrdered: (order: Order) => void })
       </div>
       <div className="cart" ref={cartBar} data-open={count > 0}>
         <div className="cart-in">
+          <ul className="cart-dishes" aria-hidden="true">
+            {inCart.map((dish) => (
+              // A new amount is a new picture, so it pops once.
+              <li key={`${dish} ${cart.amounts[dish] ?? 0}`}>
+                <DishArt dish={dish} size={44} />
+              </li>
+            ))}
+          </ul>
           <p>
             <strong className="cart-total">
               <CountingTotal total={total} />

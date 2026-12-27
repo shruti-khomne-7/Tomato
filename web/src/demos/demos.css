@@ -3,9 +3,53 @@
   gap: var(--space-5);
 }
 
-.demos > header p {
-  max-inline-size: 60ch;
+.demos-hello {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-block-size: 17rem;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.demos-hello .town-tour {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.demos-hello::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to right, var(--card) 38%, transparent 66%);
+  content: '';
+}
+
+.demos-words {
+  max-inline-size: 26rem;
+  padding: var(--space-5);
+}
+
+.demos-words p {
   margin-block-start: var(--space-2);
+}
+
+@media (max-width: 56rem) {
+  .demos-hello .town-tour {
+    position: relative;
+    inset: auto;
+    block-size: 13rem;
+  }
+
+  .demos-hello::before {
+    display: none;
+  }
+
+  .demos-words {
+    max-inline-size: 60ch;
+    padding: var(--space-4) var(--space-5);
+  }
 }
 
 .demo {

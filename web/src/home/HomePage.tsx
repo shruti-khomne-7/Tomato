@@ -29,7 +29,7 @@ export function HomePage() {
 
   return (
     <div className="home">
-      <TownTour />
+      <TownTour frame="screen" />
       <section className="home-hello">
         <h1>Hot food, and you can watch it come</h1>
         <p>

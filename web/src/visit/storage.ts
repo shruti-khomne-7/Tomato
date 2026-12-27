@@ -42,3 +42,22 @@ export function onVisitChange(listener: () => void): () => void {
     window.removeEventListener('storage', onStorage);
   };
 }
+
+const RUSH = 'tomato.rush';
+
+/** Which visit has run a rush, so the proof page only asks about one that exists. */
+export function rememberRush(key: string): void {
+  try {
+    window.localStorage.setItem(RUSH, key);
+  } catch {
+    // After a reload the page then starts without the last counts.
+  }
+}
+
+export function hasRush(key: string): boolean {
+  try {
+    return window.localStorage.getItem(RUSH) === key;
+  } catch {
+    return false;
+  }
+}

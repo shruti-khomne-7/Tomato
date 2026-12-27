@@ -26,8 +26,14 @@ const TOUR: Point[] = [
 ];
 const nothing = () => undefined;
 
-/** The town behind the first screen, with one rider on their way. Only for the eye. */
-export function TownTour() {
+/** Where the rider is in the picture, on wide screens and on narrow ones. */
+const FRAMES = {
+  screen: { wide: { shift: { x: 0.38, y: 0.06 }, distance: 3.1 }, narrow: { shift: { x: 0.1, y: 0.6 }, distance: 4.4 } },
+  band: { wide: { shift: { x: 0.45, y: 0.04 }, distance: 1.9 }, narrow: { shift: { x: 0.05, y: 0 }, distance: 1.7 } },
+};
+
+/** The town behind a heading, with one rider on their way. Only for the eye. */
+export function TownTour({ frame }: { frame: keyof typeof FRAMES }) {
   const kind = useTownKind();
   const picture = useRef<HTMLDivElement>(null);
   const stage = useStage(picture, kind, nothing);
@@ -42,10 +48,8 @@ export function TownTour() {
     };
   }, []);
   useEffect(() => {
-    // On a wide screen the words are on the left, so the rider is on the right.
-    const shift = isWide ? { x: 0.38, y: 0.06 } : { x: 0.1, y: 0.6 };
-    stage?.showTour({ path: TOUR, distance: isWide ? 3.1 : 4.4, shift });
-  }, [stage, isWide]);
+    stage?.showTour({ path: TOUR, ...FRAMES[frame][isWide ? 'wide' : 'narrow'] });
+  }, [stage, isWide, frame]);
   return (
     <div className="town town-tour" aria-hidden="true">
       <div className="town-picture" ref={picture} data-kind={stage ? kind : 'opening'} />

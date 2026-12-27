@@ -262,6 +262,42 @@
   padding: var(--space-3) var(--space-5);
 }
 
+/* What is in it. A dish pops when its number changes. */
+.cart-dishes {
+  display: flex;
+  flex: none;
+}
+
+.cart-dishes:empty {
+  display: none;
+}
+
+.cart-dishes li {
+  background: var(--card);
+  border: 2px solid var(--tomato);
+  border-radius: 50%;
+  animation: pop 320ms var(--ease) 300ms backwards;
+}
+
+.cart-dishes li:not(:first-child) {
+  margin-inline-start: -0.9rem;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+
+  60% {
+    transform: scale(1.18);
+  }
+}
+
+.cart-in > p {
+  margin-inline-end: auto;
+}
+
 .cart-total {
   font-family: var(--font-head);
   font-size: var(--text-xl);
@@ -483,6 +519,41 @@
   transition: transform var(--calm) var(--ease) 120ms;
 }
 
+/* The step that is happening right now breathes. */
+.step-now .step-mark {
+  border-color: var(--tomato);
+}
+
+.step-now .step-mark::before {
+  position: absolute;
+  inset: -3px;
+  border: 3px solid var(--tomato);
+  border-radius: 50%;
+  animation: breathe 1.8s ease-out infinite;
+  content: '';
+}
+
+.timeline .step-now {
+  color: var(--ink);
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.8;
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-now .step-mark::before {
+    display: none;
+  }
+}
+
 .timeline .step-done {
   color: var(--ink);
   font-weight: 600;
@@ -682,6 +753,27 @@
 @media (max-width: 44rem) {
   .shop-in,
   .cart-in {
+    padding-inline: var(--space-4);
+  }
+
+  .cart-in {
+    gap: var(--space-3);
+  }
+
+  .cart-in .cart-total {
+    display: block;
+  }
+
+  .cart-dishes li:nth-child(n + 3) {
+    display: none;
+  }
+
+  .cart-in p {
+    font-size: var(--text-s);
+    line-height: 1.2;
+  }
+
+  .cart-button {
     padding-inline: var(--space-4);
   }
 

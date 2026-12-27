@@ -3,6 +3,7 @@ import type { VisitSurge } from '../../../src/modules/demo/visits.schema.js';
 import { call } from '../api.js';
 import type { TownRider, TownView } from '../town/Stage.js';
 import { TownMap } from '../town/TownMap.js';
+import { TownTour } from '../town/TownTour.js';
 import { distance } from '../track/describeOrder.js';
 import { KITCHENS, pointOf, riderName, straightKm } from '../visit/names.js';
 import { useOpenVisit } from '../visit/VisitProvider.js';
@@ -74,12 +75,15 @@ export function DemosPage() {
   }, []);
   return (
     <div className="page demos">
-      <header>
+      <header className="card demos-hello">
+        <TownTour frame="band" />
+        <div className="demos-words">
         <h1>Guided demos</h1>
         <p>
           Press a button and watch. Every step is a real request, and each line below it is checked
           against the server's answer.
         </p>
+        </div>
       </header>
       {[...DEMOS, ...(hasSurge ? [SURGE] : [])].map((demo) => (
         <DemoCard key={demo.id} demo={demo} running={running} setRunning={setRunning} />

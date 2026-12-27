@@ -208,6 +208,41 @@ select {
   gap: var(--space-3) var(--space-5);
 }
 
+/* From page to page: the old one steps back while the new one comes up. The header stays. */
+.top {
+  view-transition-name: top;
+}
+
+main {
+  view-transition-name: page;
+}
+
+::view-transition-old(page) {
+  animation: page-out var(--quick) var(--ease) both;
+}
+
+::view-transition-new(page) {
+  animation: page-in var(--calm) var(--ease) both;
+}
+
+::view-transition-old(top),
+::view-transition-new(top) {
+  animation-duration: var(--quick);
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;
