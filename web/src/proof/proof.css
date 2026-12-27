@@ -1,0 +1,161 @@
+.proof {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.proof > header p {
+  max-inline-size: 60ch;
+  margin-block-start: var(--space-2);
+}
+
+/* Cards of very different heights, so they flow in two columns. */
+.proofs {
+  columns: 2;
+  column-gap: var(--space-5);
+}
+
+.proof-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+  padding: var(--space-5);
+  break-inside: avoid;
+}
+
+.proof-card .button {
+  justify-self: start;
+}
+
+.proof-note:empty,
+.results:empty {
+  display: none;
+}
+
+.results {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.results li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.exchanges li {
+  border-block-start: 1px solid var(--line);
+}
+
+.exchanges summary {
+  padding-block: var(--space-3);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.exchange-status {
+  font-weight: 700;
+}
+
+.exchanges pre {
+  max-block-size: 18rem;
+  margin: var(--space-1) 0 var(--space-3);
+  padding: var(--space-3);
+  background: var(--ink);
+  border-radius: var(--round-s);
+  color: var(--card);
+  font-size: 0.8125rem;
+  overflow: auto;
+}
+
+.rush,
+.coverage {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+/* One mark for each order. Its count is written below. */
+.rush-dots {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.rush-dots span {
+  position: relative;
+  block-size: 1.75rem;
+  background: var(--line);
+  border-radius: var(--round-s);
+  overflow: hidden;
+}
+
+.rush-dots span::before,
+.rush-dots span::after {
+  position: absolute;
+  inset: 0;
+  background: var(--tomato);
+  content: '';
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform var(--calm) var(--ease);
+}
+
+.rush-dots span::after {
+  background: var(--leaf);
+}
+
+.rush-dots [data-is='placed']::before,
+.rush-dots [data-is='delivered']::before,
+.rush-dots [data-is='delivered']::after {
+  transform: none;
+}
+
+.rush-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-4);
+}
+
+.rush-counts dd {
+  font-family: var(--font-head);
+  font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.coverage li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+@media (max-width: 56rem) {
+  .proofs {
+    columns: 1;
+  }
+}
+
+@media (max-width: 44rem) {
+  .rush-dots {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+
+  .proof-card,
+  .rush,
+  .coverage {
+    padding: var(--space-4);
+  }
+
+  .coverage li {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+  }
+
+  .coverage li span:last-child {
+    grid-column: 2;
+  }
+}

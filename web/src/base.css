@@ -186,6 +186,14 @@ select {
   display: none;
 }
 
+.demo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+}
+
 @keyframes rise {
   from {
     opacity: 0;

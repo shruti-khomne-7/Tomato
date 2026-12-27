@@ -45,6 +45,7 @@
 }
 
 .top-more a {
+  white-space: nowrap;
   display: inline-block;
   padding-block: var(--space-3);
   text-decoration: none;
@@ -106,7 +107,20 @@
 }
 
 @media (max-width: 44rem) {
+  .brand {
+    font-size: 1.375rem;
+  }
+
+  .brand svg {
+    inline-size: 1.75rem;
+  }
+
+  .top-more {
+    gap: var(--space-3);
+  }
+
   .top-row {
+    gap: var(--space-2);
     padding-inline: var(--space-4);
   }
 

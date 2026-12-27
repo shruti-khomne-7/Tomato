@@ -8,6 +8,7 @@ import './layout.css';
 
 const MORE: { path: string; name: string }[] = [
   { path: '/demos', name: 'Demos' },
+  { path: '/proof', name: 'Proof' },
   { path: '/system', name: 'System' },
 ];
 

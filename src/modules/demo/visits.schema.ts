@@ -60,6 +60,18 @@ export const visitStateSchema = z.object({
 export type VisitState = z.infer<typeof visitStateSchema>;
 export type VisitOrder = VisitState['orders'][number];
 
+export const rushStateSchema = z.object({
+  phase: z.enum(['running', 'done', 'failed']),
+  seconds: z.int(),
+  riders: z.int(),
+  orders: z.int(),
+  placed: z.int(),
+  delivered: z.int(),
+  double_assignments: z.int(),
+  riders_over_capacity: z.int(),
+});
+export type RushState = z.infer<typeof rushStateSchema>;
+
 export const paymentKindSchema = z.enum(['valid', 'forged', 'old']);
 export type PaymentKind = z.infer<typeof paymentKindSchema>;
 

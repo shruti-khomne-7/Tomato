@@ -12,6 +12,7 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { type Caller, registerTokens } from './modules/auth/tokens.js';
 import { Demos } from './modules/demo/demo.js';
 import { demoRoutes } from './modules/demo/demo.routes.js';
+import { Rushes } from './modules/demo/rush.js';
 import { visitRoutes } from './modules/demo/visits.routes.js';
 import { Visits } from './modules/demo/visits.js';
 import type { DispatchSignals } from './modules/dispatch/dispatch-queue.js';
@@ -177,7 +178,7 @@ export async function registerRoutes(
       locations,
       webhookSecret: config.paymentWebhookSecret,
     });
-    await app.register(visitRoutes(visits, limiter, addressOf));
+    await app.register(visitRoutes(visits, new Rushes(app, db, visits), limiter, addressOf));
   }
 
   if (webRoot !== undefined) {

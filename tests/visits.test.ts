@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { placeNumber, Visits } from '../src/modules/demo/visits.js';
-import type { Cast, PaymentEvidence, VisitState } from '../src/modules/demo/visits.schema.js';
+import type { Cast, PaymentEvidence, RushState, VisitState } from '../src/modules/demo/visits.schema.js';
 import type { Order } from '../src/modules/orders/orders.schema.js';
 import { distanceKm } from '../src/modules/tracking/eta.js';
 import { LocationStore } from '../src/modules/locations/location-store.js';
@@ -179,6 +179,38 @@ describe('a visit', () => {
       codes.add((await call('POST', '/api/demo/visits')).statusCode);
     }
     expect([...codes].sort()).toEqual([201, 429]);
+  });
+
+  it('plays a rush of 30 orders without a double assignment', { timeout: 100_000 }, async () => {
+    const visit = await newVisit();
+    const rush = async () =>
+      (await call('GET', '/api/demo/visit/rush', visit.key)).json<RushState>();
+    expectError(await call('GET', '/api/demo/visit/rush', visit.key), 404, 'NO_RUSH');
+    expect((await call('POST', '/api/demo/visit/rush', visit.key)).statusCode).toBe(202);
+    expectError(await call('POST', '/api/demo/visit/rush', visit.key), 409, 'RUSH_RUNNING');
+
+    await expect.poll(async () => (await rush()).phase, { timeout: 90_000 }).not.toBe('running');
+    expect(await rush()).toMatchObject({
+      phase: 'done',
+      placed: 30,
+      delivered: 30,
+      double_assignments: 0,
+      riders_over_capacity: 0,
+    });
+    expect((await stateOf(visit)).orders).toEqual([]);
+    expect(await audit(world.db)).toEqual([]);
+  });
+
+  it('runs two rushes at most, and ends them with their visit', async () => {
+    const visits = [await newVisit(), await newVisit(), await newVisit()];
+    const codes: number[] = [];
+    for (const { key } of visits) {
+      codes.push((await call('POST', '/api/demo/visit/rush', key)).statusCode);
+    }
+    expect(codes).toEqual([202, 202, 429]);
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    for (const { key } of visits) await call('DELETE', '/api/demo/visit', key);
+    expect(await countRows()).toMatchObject({ orders: 0, demo_users: 0, demo_visits: 0 });
   });
 
   it('brings fresh users for a demo, up to a limit', async () => {

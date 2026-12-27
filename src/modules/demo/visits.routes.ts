@@ -3,6 +3,7 @@ import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { AppError, errorResponseSchema } from '../../shared/errors.js';
 import { LIMITS, type RateLimiter } from '../../shared/rate-limit.js';
+import type { Rushes } from './rush.js';
 import type { Visits } from './visits.js';
 import {
   castRequestSchema,
@@ -10,6 +11,7 @@ import {
   newVisitSchema,
   paymentEvidenceSchema,
   paymentRequestSchema,
+  rushStateSchema,
   visitStateSchema,
 } from './visits.schema.js';
 
@@ -22,6 +24,7 @@ const errors = {
 /** Registered only when EVAL_HOOKS_ENABLED is true. */
 export function visitRoutes(
   visits: Visits,
+  rushes: Rushes,
   limiter: RateLimiter,
   addressOf: (request: FastifyRequest) => string,
 ): FastifyPluginCallbackZod {
@@ -30,6 +33,7 @@ export function visitRoutes(
       visits.startSweeping();
       ready();
     });
+    app.addHook('preClose', () => rushes.stopAll());
     app.addHook('onClose', (_app, closed) => {
       visits.stopSweeping();
       closed();
@@ -90,7 +94,9 @@ export function visitRoutes(
         },
       },
       async (request, reply) => {
-        await visits.end(await visitOf(request));
+        const visitId = await visitOf(request);
+        await rushes.stop(visitId);
+        await visits.end(visitId);
         return reply.status(204).send(null);
       },
     );
@@ -129,6 +135,36 @@ export function visitRoutes(
         const { order_id, kind } = request.body;
         return visits.pay(await visitOf(request), order_id, kind);
       },
+    );
+
+    app.post(
+      '/api/demo/visit/rush',
+      {
+        schema: {
+          tags: ['demo'],
+          summary: 'Start a small rush of 10 riders and 30 orders',
+          security,
+          response: { 202: rushStateSchema, ...errors, 409: errorResponseSchema },
+        },
+      },
+      async (request, reply) => {
+        const visitId = await visitOf(request);
+        await rushes.start(visitId);
+        return reply.status(202).send(await rushes.state(visitId));
+      },
+    );
+
+    app.get(
+      '/api/demo/visit/rush',
+      {
+        schema: {
+          tags: ['demo'],
+          summary: 'Count the orders of the rush, in the database',
+          security,
+          response: { 200: rushStateSchema, ...errors },
+        },
+      },
+      async (request) => rushes.state(await visitOf(request)),
     );
     done();
   };

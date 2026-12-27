@@ -54,9 +54,14 @@ export class Scene {
     this.fleet.stop();
   }
 
-  async wait(ms: number): Promise<void> {
-    await wait(ms);
-    if (this.isStopped) throw new SceneStopped();
+  /** Tells the seconds that are left, once a second, when somebody wants to know. */
+  async wait(ms: number, onSecond?: (left: number) => void): Promise<void> {
+    const end = Date.now() + ms;
+    for (let left = ms; left > 0; left = end - Date.now()) {
+      onSecond?.(Math.ceil(left / 1000));
+      await wait(onSecond ? Math.min(left, 1_000) : left);
+      if (this.isStopped) throw new SceneStopped();
+    }
   }
 
   rider(index: number): { id: string; token: string } {

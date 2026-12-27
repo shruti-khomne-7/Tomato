@@ -4,6 +4,7 @@ import { DemosPage } from './demos/DemosPage.js';
 import { HomePage } from './home/HomePage.js';
 import { Layout } from './layout/Layout.js';
 import { RiderPage } from './rider/RiderPage.js';
+import { ProofPage } from './proof/ProofPage.js';
 import { RestaurantPage } from './restaurant/RestaurantPage.js';
 import { navigate, usePath } from './router.js';
 import { SystemPage } from './system/SystemPage.js';
@@ -54,6 +55,12 @@ function pageFor(path: string): ReactNode {
       return (
         <NeedsVisit>
           <DemosPage />
+        </NeedsVisit>
+      );
+    case '/proof':
+      return (
+        <NeedsVisit>
+          <ProofPage />
         </NeedsVisit>
       );
     case '/system':
