@@ -1,8 +1,8 @@
 # Architecture
 
-![One order moving through Tomato Live](docs/architecture.svg)
-
 One Node.js app holds the HTTP API, the dispatch worker and the live tracking gateway, in separate modules. **Postgres is the source of truth. Redis is for speed.**
+
+![Architecture of Tomato Live: people and systems on the left, one Node.js app in the middle, PostgreSQL and Redis on the right. Numbers 1 to 9 follow one order](docs/system-architecture.svg)
 
 | Module | Job |
 |---|---|
