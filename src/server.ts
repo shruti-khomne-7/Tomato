@@ -5,6 +5,7 @@ import { createApp, registerRoutes } from './app.js';
 import { ensureAdmin } from './modules/auth/auth.service.js';
 import { DispatchQueue } from './modules/dispatch/dispatch-queue.js';
 import { Dispatcher } from './modules/dispatch/dispatcher.js';
+import { Surges } from './modules/dispatch/surge.js';
 import { LocationStore } from './modules/locations/location-store.js';
 import { Assistant } from './modules/support/assistant.js';
 import { Gemini, type Llm } from './modules/support/llm.js';
@@ -52,6 +53,7 @@ export async function startServer(
     await checkEvictionPolicy(redis, app.log);
 
     const locations = new LocationStore(redis, config.dispatchRadiusKm);
+    const surges = config.surgeEnabled ? new Surges(redis, config.dispatchRadiusKm) : null;
 
     // A connection that is subscribed can do nothing else, so tracking gets its own.
     const subscriber = await connectRedis(config.redisUrl, app.log, { offlineQueue: true });
@@ -66,7 +68,7 @@ export async function startServer(
     const dispatcher = new Dispatcher(
       db,
       locations,
-      { offerSeconds: config.offerSeconds, batching: config.batchingEnabled },
+      { offerSeconds: config.offerSeconds, batching: config.batchingEnabled, surges },
       (orderId, expiresInMs) => {
         dispatchQueue.offerExpiresIn(orderId, expiresInMs);
       },
@@ -91,6 +93,7 @@ export async function startServer(
       redis,
       locations,
       dispatch: dispatchQueue,
+      surges,
       tracking,
       assistant: new Assistant(llm, app.log),
       ...(hasWebBuild && { webRoot: WEB_ROOT }),

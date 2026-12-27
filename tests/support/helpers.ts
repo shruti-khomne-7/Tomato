@@ -4,6 +4,7 @@ import type { Redis } from 'ioredis';
 import { createApp } from '../../src/app.js';
 import type { DispatchSignals } from '../../src/modules/dispatch/dispatch-queue.js';
 import { Dispatcher } from '../../src/modules/dispatch/dispatcher.js';
+import type { Surges } from '../../src/modules/dispatch/surge.js';
 import type { LocationStore } from '../../src/modules/locations/location-store.js';
 import { Assistant } from '../../src/modules/support/assistant.js';
 import { Tracking } from '../../src/modules/tracking/tracking.js';
@@ -48,14 +49,19 @@ export const testTracking = (db: Database, redis: Redis, locations: LocationStor
 export function testDispatcher(
   db: Database,
   locations: LocationStore,
-  { offerSeconds = 30, batching = true } = {},
+  {
+    offerSeconds = 30,
+    batching = true,
+    surges = null,
+    log = silentLog(),
+  }: { offerSeconds?: number; batching?: boolean; surges?: Surges | null; log?: Logger } = {},
 ) {
   return new Dispatcher(
     db,
     locations,
-    { offerSeconds, batching },
+    { offerSeconds, batching, surges },
     () => undefined,
-    silentLog(),
+    log,
   );
 }
 

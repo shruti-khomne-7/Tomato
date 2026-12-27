@@ -62,6 +62,134 @@ describe('placing an order', () => {
     expect(response.json<Order>().id).not.toBe('my-own-id');
   });
 
+  describe('other names for the fields', () => {
+    const PLACE = { lat: 18.55, lng: 73.9 };
+    const ELSEWHERE = { lat: 18.6, lng: 73.9 };
+    /** Sends exactly this, without the usual fields. */
+    const placeOnly = (payload: object, key: string = randomUUID()) =>
+      world.server.app.inject({
+        method: 'POST',
+        url: '/api/orders',
+        headers: { authorization: `Bearer ${world.customer.token}`, 'idempotency-key': key },
+        payload,
+      });
+    const items = [{ name: 'Idli', quantity: 2, price: 40.5 }];
+    const plain = () => ({ restaurant_id: world.restaurant.id, items, delivery: PLACE });
+
+    it('restaurantId means restaurant_id', async () => {
+      const response = await placeOnly({ restaurantId: world.restaurant.id, items });
+      expect(response.statusCode).toBe(201);
+      expect(response.json<Order>().restaurant_id).toBe(world.restaurant.id);
+      expect(response.json()).not.toHaveProperty('restaurantId');
+    });
+
+    it.each(['unit_price', 'unitPrice'])('%s means price', async (name) => {
+      const response = await placeOnly({
+        ...plain(),
+        items: [{ name: 'Idli', quantity: 2, [name]: 40.5 }],
+      });
+      expect(response.statusCode).toBe(201);
+      expect(response.json<Order>()).toMatchObject({ total: 81, items });
+    });
+
+    it.each(['dropoff', 'drop', 'delivery_location', 'deliveryLocation'])(
+      '%s means delivery',
+      async (name) => {
+        const response = await placeOnly({
+          restaurant_id: world.restaurant.id,
+          items,
+          [name]: PLACE,
+        });
+        expect(response.statusCode).toBe(201);
+        expect(response.json<Order>().delivery).toEqual(PLACE);
+      },
+    );
+
+    it('works with other names only, and is the same request as with ours', async () => {
+      const key = randomUUID();
+      const first = await placeOnly(
+        {
+          restaurantId: world.restaurant.id,
+          items: [{ name: 'Idli', qty: 2, unitPrice: 40.5 }],
+          dropoff: PLACE,
+        },
+        key,
+      );
+      expect(first.statusCode).toBe(201);
+      const repeat = await placeOnly(plain(), key);
+      expect(repeat.statusCode).toBe(200);
+      expect(repeat.json<Order>().id).toBe(first.json<Order>().id);
+      expectError(
+        await placeOnly({ ...plain(), delivery: ELSEWHERE }, key),
+        409,
+        'IDEMPOTENCY_KEY_REUSED',
+      );
+    });
+
+    it('accepts two names that agree, also when their keys are in another order', async () => {
+      const response = await placeOnly({
+        ...plain(),
+        restaurantId: world.restaurant.id,
+        items: [{ name: 'Idli', quantity: 2, price: 40.5, unit_price: 40.5, unitPrice: 40.5 }],
+        dropoff: { lng: PLACE.lng, lat: PLACE.lat },
+      });
+      expect(response.statusCode).toBe(201);
+      expect(response.json<Order>().total).toBe(81);
+    });
+
+    it.each([
+      ['restaurantId', { restaurantId: randomUUID() }],
+      ['dropoff', { dropoff: ELSEWHERE }],
+      ['drop', { drop: ELSEWHERE }],
+      ['delivery_location', { delivery_location: ELSEWHERE }],
+      ['deliveryLocation', { deliveryLocation: ELSEWHERE }],
+      ['items.0.unit_price', { items: [{ name: 'A', price: 1, unit_price: 2 }] }],
+      ['items.0.unitPrice', { items: [{ name: 'A', price: 1, unitPrice: 2 }] }],
+      ['items.0.unitPrice', { items: [{ name: 'A', unit_price: 1, unitPrice: 2 }] }],
+    ])('refuses %s when it differs from another name', async (field, changes) => {
+      const response = await placeOnly({ ...plain(), ...changes });
+      expectError(response, 400, 'VALIDATION_ERROR');
+      expect(response.json<{ error: { details: unknown[] } }>().error.details).toEqual([
+        { path: `body.${field}`, message: expect.stringContaining('must be the same as') as string },
+      ]);
+    });
+
+    it.each([
+      ['no restaurant', () => ({ items }), 'body.restaurant_id'],
+      ['a restaurantId that is no ID', () => ({ restaurantId: 'x', items }), 'body.restaurantId'],
+      ['no price', () => ({ ...plain(), items: [{ name: 'A' }] }), 'body.items.0.price'],
+      [
+        'a negative unit_price',
+        () => ({ ...plain(), items: [{ name: 'A', unit_price: -1 }] }),
+        'body.items.0.unit_price',
+      ],
+      [
+        'a unitPrice in words',
+        () => ({ ...plain(), items: [{ name: 'A', unitPrice: '40' }] }),
+        'body.items.0.unitPrice',
+      ],
+      ['a total of 0', () => ({ ...plain(), items: [{ name: 'A', unitPrice: 0 }] }), 'body.items'],
+      [
+        'a total that is too high',
+        () => ({ ...plain(), items: [{ name: 'A', unit_price: 100_000, qty: 100 }] }),
+        'body.items',
+      ],
+      ...['dropoff', 'drop', 'delivery_location', 'deliveryLocation'].map(
+        (name) =>
+          [
+            `a ${name} outside the map`,
+            () => ({ restaurant_id: world.restaurant.id, items, [name]: { lat: 91, lng: 0 } }),
+            `body.${name}.lat`,
+          ] as const,
+      ),
+    ] as const)('still refuses %s, and names the field', async (_case, body, field) => {
+      const response = await placeOnly(body());
+      expectError(response, 400, 'VALIDATION_ERROR');
+      const { details } = response.json<{ error: { details: { path: string }[] } }>().error;
+      expect(details.map(({ path }) => path)).toContain(field);
+    });
+  });
+
   it.each([
     ['qty alone', { qty: 3 }],
     ['quantity alone', { quantity: 3 }],
@@ -118,6 +246,49 @@ describe('placing an order', () => {
       401,
       'UNAUTHENTICATED',
     );
+  });
+});
+
+describe('a delivery that is not coordinates', () => {
+  const NAMES = ['delivery', 'dropoff', 'drop', 'delivery_location', 'deliveryLocation'];
+  const ADDRESSES = [
+    ['a written address', 'Flat 4, MG Road, Pune'],
+    ['an address in parts', { street: 'MG Road', city: 'Pune' }],
+    ['nothing', null],
+    ['a number', 7],
+  ] as const;
+
+  it.each(NAMES)('%s is ignored, and the order goes to the restaurant', async (name) => {
+    for (const [what, value] of ADDRESSES) {
+      const response = await world.place({ [name]: value });
+      expect(response.statusCode, what).toBe(201);
+      expect(response.json<Order>().delivery, what).toEqual(NEAR);
+    }
+  });
+
+  it.each(NAMES)('%s off the map, or only half there, is still refused', async (name) => {
+    const broken = [{ lat: 91, lng: 73 }, { lat: 18, lng: 181 }, { lat: 18 }, { lat: '18', lng: 73 }];
+    for (const value of broken) {
+      const response = await world.place({ [name]: value });
+      expectError(response, 400, 'VALIDATION_ERROR');
+      expect(response.body).toContain(name);
+    }
+  });
+
+  it('gives way to coordinates sent under another name', async () => {
+    const dropoff = { lat: 18.6, lng: 73.7 };
+    const response = await world.place({ delivery: 'MG Road', dropoff });
+    expect(response.statusCode).toBe(201);
+    expect(response.json<Order>().delivery).toEqual(dropoff);
+  });
+
+  it('still belongs to the request, so a changed address needs a new Idempotency-Key', async () => {
+    const key = randomUUID();
+    const first = await world.place({ delivery: 'MG Road' }, { key });
+    const again = await world.place({ delivery: 'MG Road' }, { key });
+    expect([again.statusCode, again.json<Order>().id]).toEqual([200, first.json<Order>().id]);
+    const moved = await world.place({ delivery: 'FC Road' }, { key });
+    expectError(moved, 409, 'IDEMPOTENCY_KEY_REUSED');
   });
 });
 

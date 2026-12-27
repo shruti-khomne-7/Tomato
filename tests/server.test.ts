@@ -56,6 +56,29 @@ describe('running server', () => {
     expect(guarded.filter(({ limited }) => !limited)).toEqual([]);
   });
 
+  it('documents our names for an order as the main ones, and mentions the others', async () => {
+    interface Schema {
+      required?: string[];
+      description?: string;
+      properties: Record<string, Schema & { items: Schema }>;
+    }
+    const { paths } = (await server.app.inject('/docs/json')).json<{
+      paths: Record<
+        string,
+        { post: { requestBody: { content: Record<string, { schema: Schema }> } } }
+      >;
+    }>();
+    const order = paths['/api/orders']?.post.requestBody.content['application/json']?.schema;
+    const item = order?.properties.items?.items;
+    expect(order?.required).toEqual(['restaurant_id', 'items']);
+    expect(item?.required).toEqual(['name', 'price']);
+    expect(order?.properties.restaurant_id?.description).toContain('restaurantId');
+    expect(order?.properties.delivery?.description).toContain('dropoff');
+    expect(item?.properties.price?.description).toContain('unit_price');
+    expect(item?.properties.quantity?.description).toContain('qty');
+    expect(order?.properties.dropoff?.description).toBe('Another name for delivery');
+  });
+
   it('shows examples for placing, moving and paying for an order', async () => {
     interface Media {
       content: { 'application/json': { example?: unknown; examples?: object } };
@@ -93,6 +116,7 @@ describe('/health when something is down', () => {
     const app = createApp('silent');
     await registerRoutes(app, { config, db, redis, locations: new LocationStore(redis, 5),
       dispatch: noDispatch,
+      surges: null,
       tracking: testTracking(db, redis, new LocationStore(redis, 5)),
       assistant: testAssistant(),
     });

@@ -79,6 +79,32 @@ const answerTo = async (body: object, as = world.customer) => {
   return response.json<Answer>();
 };
 
+describe('which order is meant', () => {
+  it('is the one named by order_id or orderId, not the latest one', async () => {
+    const older = await world.newOrder();
+    const latest = await world.newOrder();
+    llm.steps = Array.from({ length: 3 }, () => () => {
+      throw new LlmError('no AI needed here');
+    });
+    const question = 'Where is my order?';
+    expect((await answerTo({ question })).order_id).toBe(latest.id);
+    expect((await answerTo({ question, order_id: older.id })).order_id).toBe(older.id);
+    expect((await answerTo({ question, orderId: older.id })).order_id).toBe(older.id);
+  });
+
+  it('is refused when the two names differ or the ID is not one', async () => {
+    const question = 'Where is my order?';
+    const both = await ask(world.customer, {
+      question,
+      order_id: randomUUID(),
+      orderId: randomUUID(),
+    });
+    expectError(both, 400, 'VALIDATION_ERROR');
+    expect(both.body).toContain('must be the same as order_id');
+    expectError(await ask(world.customer, { question, orderId: '42' }), 400, 'VALIDATION_ERROR');
+  });
+});
+
 describe('answers from the LLM', () => {
   it('are used when they match the facts it looked up', async () => {
     const { id } = await world.newOrder();

@@ -68,7 +68,8 @@ const FIND_NEAREST = `${REMOVE_SILENT}
 export class LocationStore {
   constructor(
     private readonly redis: Redis,
-    private readonly radiusKm: number,
+    /** How far to look for riders, unless a search says otherwise. */
+    readonly radiusKm: number,
     private readonly now: () => number = Date.now,
   ) {}
 
@@ -117,7 +118,10 @@ export class LocationStore {
   }
 
   /** Online riders within the radius, closest first. */
-  async findNearest({ lat, lng }: Location, limit = EVERYONE): Promise<NearbyRider[]> {
+  async findNearest(
+    { lat, lng }: Location,
+    { limit = EVERYONE, radiusKm = this.radiusKm } = {},
+  ): Promise<NearbyRider[]> {
     const found = (await this.redis.eval(
       FIND_NEAREST,
       2,
@@ -126,7 +130,7 @@ export class LocationStore {
       this.offlineBefore(),
       lng,
       lat,
-      this.radiusKm,
+      radiusKm,
       limit,
     )) as [riderId: string, distanceKm: string][];
     return found.map(([riderId, distanceKm]) => ({ riderId, distanceKm: Number(distanceKm) }));

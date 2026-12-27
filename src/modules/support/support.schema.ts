@@ -9,11 +9,20 @@ export const askSchema = z
   .object({
     question: questionSchema.optional(),
     message: questionSchema.optional().describe('Another name for question'),
-    order_id: z.uuid().optional().describe('Defaults to your latest order'),
+    order_id: z
+      .uuid()
+      .optional()
+      .describe('Defaults to your latest order. May also be called orderId'),
+    // Ignoring this name would quietly answer about another order.
+    orderId: z.uuid().optional().describe('Another name for order_id'),
   })
   .refine((body) => (body.question ?? body.message) !== undefined, {
     path: ['question'],
     error: 'is required',
+  })
+  .refine(({ order_id, orderId }) => !order_id || !orderId || order_id === orderId, {
+    path: ['orderId'],
+    error: 'must be the same as order_id when both are sent',
   })
   .meta({
     examples: [

@@ -1,4 +1,4 @@
-# Tests orders, payments, rider locations, dispatch, live tracking, batching,
+# Tests orders, payments, rider locations, dispatch, live tracking, batching, surges,
 # demo orders, rate limits and support against a running server.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
@@ -111,7 +111,7 @@ function Check($Name, $Expected, $Actual) {
 function NewId { return [guid]::NewGuid().ToString() }
 
 # The newest routes this script needs. Add to this list when a step adds routes.
-$newestRoutes = @('/api/orders/{id}/track', '/api/support/ask', '/api/admin/late-orders', '/api/demo/orders')
+$newestRoutes = @('/api/orders/{id}/track', '/api/support/ask', '/api/admin/late-orders', '/api/demo/orders', '/api/admin/surge')
 
 Write-Host "Testing $BaseUrl"
 
@@ -303,6 +303,45 @@ foreach ($orderId in $here, $second) {
 }
 [void](SetStatus $elsewhere 'PICKED_UP' $rider)
 [void](SetStatus $elsewhere 'DELIVERED' $rider)
+
+Write-Host "`nSurge"
+# A new place, where the only riders are 6 km and 9 km away. Normally nobody beyond 5 km is asked.
+$usual = @($lat, $lng, $customer, $restaurant)
+$lat += 1
+$near = '{"riders":2,"restaurants":1,"customers":1,"near":{"lat":' + (Text $lat) + ',"lng":' + (Text $lng) + '},"rider_capacity":2}'
+$busy = (Send 'POST' '/api/eval/actors' $null $near).Body
+$customer = $busy.customers[0]
+$restaurant = $busy.restaurants[0]
+$at6km, $at9km = $busy.riders
+function PingBoth() {
+  [void](Ping $at6km.id $at6km ($lat + 5.9 / 111.195))
+  [void](Ping $at9km.id $at9km ($lat + 9 / 111.195))
+}
+PingBoth
+$queue = @(1..4 | ForEach-Object { ReadyOrder })
+Check 'with 4 waiting orders nobody beyond 5 km is asked' $null (WaitForOffer $at6km $queue[0] 5)
+$queue += @(1..3 | ForEach-Object { ReadyOrder })
+$first = WaitForOffer $at6km $queue[0]
+$second = WaitForOffer $at6km $queue[1]
+Check 'with 7 the rider at 6 km gets the oldest order' $queue[0] $first.order_id
+Check 'and the second oldest' $queue[1] $second.order_id
+$offers = @((Send 'GET' "/api/riders/$($at6km.id)/offers" $at6km.token).Body.offers)
+Check 'but no more than they can carry' 2 $offers.Count
+Check 'they accept' 200 (Accept $at6km $first).Status
+Check 'the surge report is for admins only' 403 (Send 'GET' '/api/admin/surge' $customer.token).Status
+Write-Host '  Waiting 20 seconds, until the radius is 8 km...'
+Start-Sleep -Seconds 20
+PingBoth
+Check 'the rider at 9 km is never asked' 0 @((Send 'GET' "/api/riders/$($at9km.id)/offers" $at9km.token).Body.offers).Count
+foreach ($orderId in $queue[1..6]) { [void](SetStatus $orderId 'CANCELLED' $restaurant) }
+Start-Sleep -Seconds 4
+PingBoth
+$later = ReadyOrder
+Check 'after the surge nobody beyond 5 km is asked' $null (WaitForOffer $at6km $later 5)
+[void](SetStatus $later 'CANCELLED' $restaurant)
+[void](SetStatus $queue[0] 'PICKED_UP' $at6km)
+Check 'the rider delivers' 'DELIVERED' (SetStatus $queue[0] 'DELIVERED' $at6km).Body.status
+$lat, $lng, $customer, $restaurant = $usual
 
 Write-Host "`nDemo order"
 Check 'the Track page opens' 200 (Send 'GET' '/').Status

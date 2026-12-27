@@ -50,7 +50,7 @@ afterAll(async () => {
 });
 
 const nearestIds = async (limit = 10) =>
-  (await store.findNearest(RESTAURANT, limit)).map((rider) => rider.riderId);
+  (await store.findNearest(RESTAURANT, { limit })).map((rider) => rider.riderId);
 
 describe('going offline', () => {
   it.each([
@@ -72,7 +72,7 @@ describe('going offline', () => {
 
     await store.record('imran', northBy(2));
     expect((await store.presence('imran')).online).toBe(true);
-    const [found] = await store.findNearest(RESTAURANT, 10);
+    const [found] = await store.findNearest(RESTAURANT, { limit: 10 });
     expect(found?.riderId).toBe('imran');
     expect(found?.distanceKm).toBeCloseTo(2, 2);
   });
@@ -104,7 +104,7 @@ describe('nearest search', () => {
     await store.record('far', northBy(3));
     await store.record('near', northBy(0.5));
     await store.record('middle', northBy(1.5));
-    const found = await store.findNearest(RESTAURANT, 2);
+    const found = await store.findNearest(RESTAURANT, { limit: 2 });
     expect(found.map((rider) => rider.riderId)).toEqual(['near', 'middle']);
     expect(found[0]?.distanceKm).toBeCloseTo(0.5, 2);
     expect(found[1]?.distanceKm).toBeCloseTo(1.5, 2);
@@ -211,7 +211,7 @@ describe('rider endpoints', () => {
   let otherRider: string;
   beforeAll(async () => {
     app = createApp('silent');
-    await registerRoutes(app, { config: testConfig(), db, redis, locations: store, dispatch: signals, tracking: testTracking(db, redis, store), assistant: testAssistant() });
+    await registerRoutes(app, { config: testConfig(), db, redis, locations: store, dispatch: signals, surges: null, tracking: testTracking(db, redis, store), assistant: testAssistant() });
     const ids = await createActors(db, {
       riders: 2,
       restaurants: 0,
@@ -317,6 +317,7 @@ describe('rider endpoints', () => {
       redis: broken,
       locations: brokenStore,
       dispatch: signals,
+      surges: null,
       tracking: testTracking(db, broken, brokenStore), assistant: testAssistant(),
     });
     const send = () =>
@@ -345,6 +346,7 @@ describe('rider endpoints', () => {
       redis,
       locations: store,
       dispatch: signals,
+      surges: null,
       tracking: testTracking(noDatabase, redis, store), assistant: testAssistant(),
     });
     const response = await appWithoutDatabase.inject({

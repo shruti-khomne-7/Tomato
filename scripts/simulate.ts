@@ -23,6 +23,7 @@ const { values } = parseArgs({
     orders: { type: 'string' },
     seconds: { type: 'string', default: '120' },
     riders: { type: 'string', default: '100' },
+    spread: { type: 'string', default: '2' },
     speed: { type: 'string', default: '15' },
     ignore: { type: 'string', default: '0' },
     questions: { type: 'string', default: '0' },
@@ -38,6 +39,7 @@ if (values.help) {
   --orders        how many orders
   --seconds       the time in which they are placed (120)
   --riders        how many riders (100), each with room for 2 orders
+  --spread        how far from the restaurants riders start, up to this many km each way (2)
   --speed         how many times faster than 20 km/h they ride (15)
   --ignore        share of offers that riders let run out, 0 to 1 (0)
   --questions     share of orders whose customer asks support where it is, 0 to 1 (0)
@@ -53,6 +55,7 @@ const positive = (name: string, text: string): number => {
 const ORDERS = positive('orders', values.orders ?? (values.contest ? '300' : '200'));
 const ORDERING_MS = positive('seconds', values.seconds) * 1000;
 const RIDERS = positive('riders', values.riders);
+const SPREAD_KM = positive('spread', values.spread);
 const KM_PER_SECOND = (20 / 3600) * positive('speed', values.speed);
 const IGNORE = Number(values.ignore);
 const QUESTIONS = Number(values.questions);
@@ -190,7 +193,7 @@ interface Job {
 }
 
 class Rider {
-  private position = spotWithin(2);
+  private position = spotWithin(SPREAD_KM);
   private jobs: Job[] = [];
   /** Accepted and not yet handed over. The server must never let this pass CAPACITY. */
   private carrying = 0;

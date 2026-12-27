@@ -7,7 +7,7 @@ import type { Caller } from '../auth/tokens.js';
 import { cancelOpenOffer } from '../dispatch/offers.service.js';
 import type { Location } from '../../shared/location.js';
 import { promisedMinutes } from '../tracking/eta.js';
-import { type CreateOrder, type Order, type OrderStatus, totalPaise, withQuantity } from './orders.schema.js';
+import { type CreateOrder, type Order, type OrderStatus, totalPaise, withMainNames } from './orders.schema.js';
 import { checkTransition } from './transitions.js';
 
 interface OrderRow {
@@ -85,7 +85,7 @@ export async function createOrder(
   idempotencyKey: string,
   sent: CreateOrder,
 ): Promise<{ order: Order; created: boolean }> {
-  const input = { ...sent, items: sent.items.map(withQuantity) };
+  const input = withMainNames(sent);
   const requestHash = hashRequest(input);
   const items = input.items.map(({ name, quantity, price }) => ({
     name,

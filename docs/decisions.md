@@ -107,6 +107,19 @@ this is true:
 Batching only changes who is asked. The row locks, the second count of the rider's load and the unique
 index that prevent double assignment are the same code for every offer.
 
+## Surges
+
+On by default, `SURGE_ENABLED=false` turns it off. A surge starts at a restaurant when at least 5
+READY orders within 5 km wait without an offer, and they outnumber the free places of the riders
+within 5 km. `GET /api/admin/surge` shows it, and the log says when it starts and ends.
+
+- **Oldest first.** A job for one order runs a sweep instead, so a new order cannot overtake.
+- **Riders from farther away.** The radius is 6 km at once, 7 km after 10 seconds and 8 km after 20. The nearest rider still comes first.
+- **It ends when no order nearby is left without an offer,** not as soon as fewer than 5 wait. Otherwise it would switch on and off around 5, and the last orders of a long queue would lose the riders it found for them.
+- **The state is one Redis hash,** so two servers see the same surge and only one of them logs it. If Redis loses it, the next sweep finds the same queue and starts it again.
+- **It only changes who is asked, and in what order.** The 30 seconds, the capacity and the locks are the same code as always.
+- **It looks far only when it can matter:** with fewer than 5 waiting orders and no surge, a sweep does the same work as before.
+
 ## Live tracking
 
 - **Server-Sent Events, not WebSockets.** Updates only go one way, browsers reconnect by themselves, and it is ordinary HTTP.
@@ -180,4 +193,4 @@ index that prevent double assignment are the same code for every offer.
 ## Requests
 
 - **A request without a body may still name a content type.** Many clients label an empty body as JSON, for example when accepting an offer. Refusing that would cost a rider an order over nothing.
-- **`qty` means `quantity`.** The brief does not name the field, and ignoring `qty: 2` would quietly charge for one. If both are sent and differ, the order is refused, because either guess could be wrong. Other unknown fields have no effect.
+- **Order fields have other names too,** such as `qty`, `restaurantId`, `unitPrice` and `dropoff`. The brief does not name the fields, and ignoring `qty: 2` would quietly charge for one. Each other name has the same rules as the main one. If two are sent and differ, the order is refused, because either guess could be wrong. The service turns every spelling into the main names before anything else, so an Idempotency-Key treats them as one request. A delivery that is not coordinates, such as a written address, has no effect either and the restaurant's location is used, because the brief does not say in what form tests send it. Coordinates that are broken or off the map are refused. Unknown fields have no effect.

@@ -3,18 +3,23 @@ import type { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { acceptOffer, openOffers } from '../src/modules/dispatch/offers.service.js';
 import { createActors } from '../src/modules/eval/eval.service.js';
+import { Surges } from '../src/modules/dispatch/surge.js';
 import { LocationStore } from '../src/modules/locations/location-store.js';
 import { changeStatus } from '../src/modules/orders/orders.service.js';
 import { createDatabase, type Database } from '../src/shared/db.js';
 import { AppError } from '../src/shared/errors.js';
 import { connectRedis } from '../src/shared/redis.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './support/env.js';
-import { silentLog, testDispatcher } from './support/helpers.js';
+import { silentLog, testDispatcher as anyDispatcher } from './support/helpers.js';
 import { audit, NEAR, resetState } from './support/world.js';
 
 // These tests call the transactions directly, with no worker running, so each one decides
 // exactly what happens at the same moment. Two pools stand in for two separate processes.
 const log = silentLog();
+/** dispatch-races-surge.test.ts runs this same file again with surges on. */
+const surgeOn = process.env.RACES_WITH_SURGE === 'true';
+const testDispatcher: typeof anyDispatcher = (pool, store, options) =>
+  anyDispatcher(pool, store, { surges: surgeOn ? new Surges(redis, 5) : null, ...options });
 let db: Database;
 let otherDb: Database;
 let redis: Redis;
