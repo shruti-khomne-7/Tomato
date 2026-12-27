@@ -1,135 +1,174 @@
-# Tomato Live
+# 🍅 Tomato Live
+
+**Order dispatch and live rider tracking for a city that orders food 50,000 times a day.**
 
 [![CI](https://github.com/shruti-khomne-7/Tomato/actions/workflows/ci.yml/badge.svg)](https://github.com/shruti-khomne-7/Tomato/actions/workflows/ci.yml)
 
-Order dispatch and live rider tracking for a food delivery service. **Live:** https://tomato-production-ad893690.up.railway.app ([API docs](https://tomato-production-ad893690.up.railway.app/docs), [health](https://tomato-production-ad893690.up.railway.app/health))
+[**Live app**](https://tomato-production-ad893690.up.railway.app) | [**API docs**](https://tomato-production-ad893690.up.railway.app/docs) | [**Guided demos**](https://tomato-production-ad893690.up.railway.app/demos) | [**Proof page**](https://tomato-production-ad893690.up.railway.app/proof) | [**Health**](https://tomato-production-ad893690.up.railway.app/health)
+
+![The Tomato home page: a 3D town with a rider on the way to a customer](docs/images/home.jpg)
 
 When food is ready, the nearest free rider is offered the order within milliseconds. No order goes to two riders, no rider gets more than they can carry, and the customer watches the rider come closer with a live ETA.
 
-The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the reasons behind the design are in [docs/decisions.md](docs/decisions.md).
-
-| Try it | How |
+| Contest load: 100 moving riders, 300 orders in 2 minutes | Result |
 |---|---|
-| Order food and follow the rider, without an account | Open the site and log in as a sample user. See [Showcase](#showcase) |
-| Contest load against the live server | `npx tsx scripts/simulate.ts --contest --url https://tomato-production-ad893690.up.railway.app --secret whsec_aiopen_r2_test`, after `npm ci` |
-| Everything on your machine | [Run it](#run-it) |
-| Tests | [Check](#check) |
+| Orders delivered | **300 of 300** |
+| Double assignments | **0** |
+| Riders over capacity | **0** |
+| Orders left stuck | **0** |
+| Food ready to rider offered, median | **8 ms** |
+| Automated tests | **512 passing** |
 
-## What is built
+**Contents:** [Problem](#the-problem) | [Requirements](#every-requirement-and-where-to-see-it) | [Architecture](#architecture) | [Three hard questions](#the-three-hard-questions) | [API contract](#api-contract) | [How each part works](#how-each-part-works) | [Bonus](#bonus-features) | [Load results](#load-results) | [Run it](#run-it) | [Test it](#test-it) | [Code](#code-map)
 
-| Part of the brief | Status | See it |
+## The problem
+
+Tomato delivers 50,000 orders a day in one city. The backend has to solve five things at the same time:
+
+1. **Speed.** The moment food is ready, the nearest free rider must be assigned within seconds.
+2. **Correctness under load.** Hundreds of orders become ready together. No order may go to two riders, and no rider may take more than they can carry.
+3. **Riders who do not answer.** An offer lasts 30 seconds, then moves to the next rider.
+4. **Live tracking.** Customers see the rider move and an ETA that updates, from phones that report every 5 seconds.
+5. **Trust.** Only signed payments count, repeated requests do no harm, and support never invents a status.
+
+The brief asks for an order API, a dispatch worker driven by a queue and never inside the HTTP request, rider location ingestion, and a realtime gateway. The full text is in [docs/BRIEF.md](docs/BRIEF.md).
+
+## Every requirement, and where to see it
+
+### Mandatory
+
+| | The brief asks for | How it is built | Proof |
+|---|---|---|---|
+| **M1** | Customer, restaurant, rider and admin roles with JWT, input validation, one error format | JWT and role guards on every private route, Zod schemas that also generate the docs, one error shape | [auth tests](tests/auth.test.ts), [error tests](tests/errors.test.ts) |
+| **M2** | Only legal order transitions, cancellation rules, idempotent creation | State machine in code and again as a database constraint, `Idempotency-Key` unique per customer | [order tests](tests/orders.test.ts), [schema tests](tests/schema.test.ts) |
+| **M3** | Efficient storage of frequent pings, offline after 60 silent seconds | Redis GEO with one entry per rider, silent riders removed inside the search itself | [location tests](tests/locations.test.ts) |
+| **M4** | Offer to the nearest rider in a radius, 30 seconds, safe in parallel | BullMQ worker, row locks in Postgres, a unique index and a capacity check | [race tests](tests/dispatch-races.test.ts), [dispatch tests](tests/dispatch.test.ts) |
+| **M5** | Rider location, status and a changing ETA in real time | Server-Sent Events fed by Redis pub/sub | [tracking tests](tests/tracking.test.ts), [ETA tests](tests/eta.test.ts) |
+| **M6** | Signed webhook, processed once, order accepted only after payment | HMAC over the raw bytes, event ID as primary key, unpaid orders cannot be accepted | [payment tests](tests/payments.test.ts) |
+| **M7** | Support answers from real data through tool calls, delay reasons for ops | Tools read the database, every AI answer is checked against the facts before it is sent | [support tests](tests/support-ask.test.ts), [delay tests](tests/delay.test.ts) |
+
+### Good to have
+
+| | The brief asks for | Where |
 |---|---|---|
-| **M1** Roles, validation, one error format | Live | [Accounts](#accounts-and-roles), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
-| **M2** Order states, no duplicate orders | Live | [Orders](#orders), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
-| **M3** Rider locations, offline after 60 seconds | Live | [Rider locations](#rider-locations), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
-| **M4** Nearest rider, 30-second offers, no double assignment | Live | [Dispatch](#dispatch), [guided demos](https://tomato-production-ad893690.up.railway.app/demos) |
-| **M5** Live tracking with an ETA | Live | [Live tracking](#live-tracking), [customer login](https://tomato-production-ad893690.up.railway.app) |
-| **M6** Signed payments, forged and replayed ones have no effect | Live | [Payments](#payments), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
-| **M7** AI support from real data, delay reasons | Live | [Support](#support), [guided demos](https://tomato-production-ad893690.up.railway.app/demos) |
-| **G1** Tests for dispatch races | Done | [dispatch-races.test.ts](tests/dispatch-races.test.ts) |
-| **G2** Simulator, 200 orders and 100 moving riders | Done | [Simulator](#simulator) |
-| **Bonus** Batching two orders on one route | Live | [Dispatch](#dispatch), [guided demos](https://tomato-production-ad893690.up.railway.app/demos) |
-| **Bonus** Rate limiting | Live | [Rate limits](#rate-limits), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
-| **Bonus** Surge-aware assignment | Not built | Next on the list |
+| **G1** | Integration tests for dispatch races | [dispatch-races.test.ts](tests/dispatch-races.test.ts) and [dispatch-races-surge.test.ts](tests/dispatch-races-surge.test.ts), on a real Postgres and Redis |
+| **G2** | Simulator with 200 orders and 100 moving riders | [scripts/simulate.ts](scripts/simulate.ts), also with a 300-order contest mode |
 
-On 27 December 2026 the contest run against the live server delivered 300 of 300 orders, with no double assignment and no rider over capacity.
+### Bonus
+
+| The brief asks for | What it does here | Proof |
+|---|---|---|
+| Batching two orders on one route | A rider already collecting at a restaurant gets a second order going the same way | [batching tests](tests/batching.test.ts), [guided demo](https://tomato-production-ad893690.up.railway.app/demos) |
+| Surge-aware assignment | When orders outnumber riders, the oldest go first and the search widens to 8 km | [surge tests](tests/surge.test.ts), [guided demo](https://tomato-production-ad893690.up.railway.app/demos) |
+| Rate limiting | Limits per user, email and address, with `Retry-After` | [rate limit tests](tests/rate-limit.test.ts), [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
+
+### The evaluation checklist
+
+| Area | What to look at |
+|---|---|
+| API design and auth | [`/docs`](https://tomato-production-ad893690.up.railway.app/docs), [API contract](#api-contract) |
+| State machine and idempotency | [Orders](#orders-m2). Send the same order twice on the [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
+| Location store | [Rider locations](#rider-locations-m3). About 6,000 pings per second on one CPU |
+| Dispatch under concurrency | [Three hard questions](#the-three-hard-questions), [Load results](#load-results) |
+| Realtime tracking and ETA | [Live tracking](#live-tracking-m5). Ping to viewer in 1 ms, median |
+| Payment webhook | [Payments](#payments-m6). Forge and replay one on the [proof page](https://tomato-production-ad893690.up.railway.app/proof) |
+| AI support | [Support](#ai-support-m7). Try to trick it in the app |
+| Engineering | [Tests](#test-it), [CI](.github/workflows/ci.yml), [Docker](Dockerfile), [design decisions](docs/decisions.md) |
+| Bonus | [Bonus features](#bonus-features), all three |
 
 ## Architecture
 
-Postgres is the source of truth for orders, offers, payments and rider load. Redis is for speed: positions, the job queue and messages between the parts. Losing Redis loses no order.
+The animation follows one order in nine numbered steps, from the first tap to the door.
 
-The API and the worker are separate modules that share only the database and Redis, so they could be deployed apart without changing their code.
+![Architecture of Tomato Live: people on the left, one Node.js app with its modules in the middle, PostgreSQL and Redis on the right. Nine numbered steps follow one order](docs/architecture.svg)
+
+| Step | What happens | Code |
+|---|---|---|
+| 1 | The customer orders. Token, input and `Idempotency-Key` are checked, and the order is stored once | [orders](src/modules/orders) |
+| 2 | The payment provider sends a signed event. The order is marked paid | [payments](src/modules/payments) |
+| 3 | The restaurant accepts, then marks `READY`. A job goes into the queue and the request returns at once | [orders](src/modules/orders), [dispatch-queue.ts](src/modules/dispatch/dispatch-queue.ts) |
+| 4 | The worker takes the job and asks Redis for the nearest online riders | [worker](src/worker), [locations](src/modules/locations) |
+| 5 | It locks the order and a rider with room, and makes one 30-second offer. A timer job moves it on | [dispatch](src/modules/dispatch) |
+| 6 | The rider accepts. One transaction decides, so only one rider can win | [offers.service.ts](src/modules/dispatch/offers.service.ts) |
+| 7 | The rider's phone pings every 5 seconds. Only Redis is written | [location-store.ts](src/modules/locations/location-store.ts) |
+| 8 | Pub/sub wakes the customer's stream, which sends the position, status and a new ETA | [tracking](src/modules/tracking) |
+| 9 | Support reads the facts with tools. AI words them, and the answer is checked | [support](src/modules/support) |
+
+**Two stores, two jobs.**
+
+- **PostgreSQL is the truth:** orders, offers, payments, rider load and every status change. The rules that must never break are constraints there, so no code path can get around them.
+- **Redis is the speed:** rider positions, the job queue and messages to the live streams. If Redis restarts empty, no order, offer or payment is lost. Positions return with the next pings, and a sweep every 3 seconds finds waiting orders in Postgres.
+
+**One deployable, clear modules.** The API and the worker share only the database and Redis, so they can also be deployed apart.
+
+**Stack:** Node.js 22, TypeScript (strict), Fastify, Zod, PostgreSQL 18, Redis 8.2, BullMQ, Vitest, React, Docker, Railway.
 
 ## The three hard questions
 
-**How is double assignment prevented?** In Postgres, in three layers:
+### How is double assignment prevented?
 
-1. Offering and accepting are transactions that lock the order, then the offer, then the rider. Two workers looking at one order take turns, and the second sees what the first did.
-2. A partial unique index allows only one open or accepted offer per order, and a check constraint keeps a rider's load within capacity. Even buggy code could not store a violation.
-3. Accepting checks again, with the locks held, that the order has no rider and the rider has room. Open offers count as load, so parallel orders cannot overfill a rider.
+In Postgres, in three layers:
 
-The queue is only a nudge to look at an order. Lost, late or repeated jobs do no harm, and a sweep every 3 seconds finds anything that was missed.
+1. **Locks.** Offering and accepting are transactions that always lock in the same order: order, offer, rider. Two workers looking at one order take turns, and the second sees what the first did. The fixed order also rules out deadlocks.
+2. **Constraints.** A partial unique index allows one open or accepted offer per order. A check constraint keeps a rider's load within capacity. Even buggy code could not store a violation.
+3. **A second look.** Accepting checks again, with the locks held, that the order has no rider and the rider has room. Open offers count as load, so parallel orders cannot overfill a rider.
 
-**What happens when a rider accepts after the timeout?** They get a 409 with the code `OFFER_EXPIRED`, and nothing changes. The offer's `expires_at` is compared with the database clock inside the transaction, after the last lock is held. So it does not matter whether the timer job has run yet, or how long the accept waited for a lock.
+The queue is only a nudge to look at an order. Postgres decides, so lost, late or repeated jobs do no harm.
 
-**How do location writes scale?** A ping never touches Postgres. It overwrites one entry per rider in a Redis GEO index, so memory depends on the number of riders, not of pings. One app process handled about 6,000 pings per second, where the brief's 100 riders send 20. Redis was then about 13% busy, and pings share no state inside the app, so more app instances raise the limit first. After that, riders can be split by city, because no search crosses one.
+### What happens when a rider accepts after the timeout?
 
-## Run it
+They get a 409 with the code `OFFER_EXPIRED`, and nothing changes. The offer's `expires_at` is compared with the database clock inside the transaction, after the last lock is held. So it does not matter whether the timer job has run yet, or how long the accept waited for a lock.
 
-With Docker:
+### How do location writes scale?
 
-```sh
-docker compose up --build -d --wait
-```
+A ping never touches Postgres. It replaces one entry per rider in a Redis GEO index, so memory depends on the number of riders, not of pings.
 
-Set `EVAL_HOOKS_ENABLED=true` in `.env` first if you want demo orders and test users.
+One app process handled about **6,000 pings per second**, where the brief's 100 riders send 20. Redis was then about 13% busy, and pings share no state inside the app, so more app instances raise the limit. After that, riders can be split by city, because no search crosses one.
 
-Only port 3000 is opened on your machine. Postgres and Redis stay inside the Compose network. Stop everything with `docker compose down`.
+## API contract
 
-| Address | What it is |
-|---|---|
-| http://localhost:3000 | Showcase |
-| http://localhost:3000/system | System page |
-| http://localhost:3000/docs | API docs |
-| http://localhost:3000/health | Health check |
-
-## Develop
-
-Needs Node.js 22 and Docker. Copy `.env.example` to `.env` first.
-
-```sh
-npm ci
-npm run services   # Postgres and Redis, opened to this machine
-npm run dev        # API and worker on port 3000
-npm run dev:web    # frontend on port 5173, in a second terminal
-```
-
-`npm run services` adds [docker-compose.dev.yml](docker-compose.dev.yml), which opens Postgres on port 15432 and Redis on port 16379. If a port is taken, or Windows says it is "forbidden by its access permissions", choose another in `.env`: set `POSTGRES_PORT` or `REDIS_PORT`, and use the same port in `DATABASE_URL` or `REDIS_URL`.
-
-## Check
-
-Tests use a real Postgres and Redis, so run `npm run services` first. They delete and recreate the database `tomato_test`, and empty Redis database 15. `TEST_DATABASE_URL` and `TEST_REDIS_URL` point them elsewhere.
-
-```sh
-npm run lint
-npm run typecheck
-npm test
-npm run check      # all of the above, then the build
-```
-
-GitHub Actions runs the same checks on every push, and also builds and starts the Docker image.
-
-## Configuration
-
-Settings come from environment variables, described in [.env.example](.env.example). The server checks them at startup and lists every problem at once.
-
-## Accounts and roles
-
-Send a token as `Authorization: Bearer <token>`. It lasts 24 hours.
-
-| Endpoint | What it does |
-|---|---|
-| `POST /api/auth/register` | Creates a customer, restaurant or rider, and returns a token |
-| `POST /api/auth/login` | Returns a token for an email and password |
-| `GET /api/auth/me` | Shows who the token belongs to |
-
-Nobody can register as an admin. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to create one at startup.
-
-With `EVAL_HOOKS_ENABLED=true`, `POST /api/eval/actors` creates test users and returns their tokens:
-
-```json
-{ "riders": 2, "restaurants": 1, "customers": 1, "near": { "lat": 12.97, "lng": 77.59 }, "rider_capacity": 2 }
-```
-
-## Orders
+Everything is documented and can be tried at [`/docs`](https://tomato-production-ad893690.up.railway.app/docs). Send a token as `Authorization: Bearer <token>`.
 
 | Endpoint | Who | What it does |
 |---|---|---|
 | `POST /api/orders` | Customer | Places an order. Needs an `Idempotency-Key` header |
-| `GET /api/orders/:id` | People on the order, admin | Reads it |
-| `POST /api/orders/:id/status` | See below | Moves it to its next status |
+| `GET /api/orders/:id` | People on the order, admin | `id`, `status`, `total`, rider position and ETA |
+| `POST /api/orders/:id/status` | By role | Moves the order to its next status |
+| `GET /api/orders/:id/track` | People on the order, admin | Live stream (SSE) |
+| `POST /api/riders/:id/location` | That rider | `{"lat", "lng"}`, every 5 seconds |
+| `GET /api/riders/:id/offers` | That rider | `{"offers": [{"offer_id", "order_id"}]}` |
+| `POST /api/riders/:id/offers/:offerId/accept` | That rider | Takes the order |
+| `POST /api/payments/webhook` | Payment provider | Signed `payment.succeeded` event |
+| `POST /api/support/ask` | Customer | Answers from real order data |
+| `POST /api/eval/actors` | Tests | Creates riders, restaurants and customers with tokens. On with `EVAL_HOOKS_ENABLED=true` |
+
+<details>
+<summary><b>More endpoints</b></summary>
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` | Accounts. Tokens last 24 hours. Nobody can register as an admin |
+| `GET /api/riders/:id` | Online or offline, last seen and position |
+| `GET /api/admin/late-orders` | Late orders with a count for each reason |
+| `GET /api/admin/surge` | Where a surge is going on |
+| `GET /health` | Postgres, Redis and worker |
+| `/api/demo/...` | Private sample users for the web app |
+
+</details>
+
+**Test hook**
 
 ```json
+POST /api/eval/actors
+{ "riders": 2, "restaurants": 1, "customers": 1, "near": { "lat": 12.97, "lng": 77.59 }, "rider_capacity": 2 }
+```
+
+**Place an order**
+
+```json
+POST /api/orders
+Idempotency-Key: any-unique-text
+
 {
   "restaurant_id": "7817a3d6-2dd8-4030-982e-6277e805d7fc",
   "items": [{ "name": "Masala dosa", "quantity": 2, "price": 89.5 }],
@@ -137,104 +176,70 @@ With `EVAL_HOOKS_ENABLED=true`, `POST /api/eval/actors` creates test users and r
 }
 ```
 
-Prices are in rupees. The server works out `total`. `quantity` defaults to 1 and may also be called `qty`; if both are sent and differ, the answer is 400. Unknown fields have no effect. `delivery` is optional and defaults to the restaurant's location.
+Prices are in rupees and the server works out `total`. `quantity` defaults to 1, and `delivery` to the restaurant's location. Common other spellings such as `qty`, `restaurantId`, `unitPrice` and `dropoff` work too. Two spellings that disagree are a 400.
 
-Sending the same request again with the same key returns the original order with 200 instead of 201. A different request with that key is a 409.
+**Every error has the same shape,** and every response has an `X-Request-Id` header that matches the logs:
 
-| Step | Who may take it |
-|---|---|
-| `PLACED` → `ACCEPTED` | The restaurant, once the order is paid |
-| `ACCEPTED` → `READY` | The restaurant |
-| `READY` → `PICKED_UP` → `DELIVERED` | The assigned rider |
-| `PLACED` → `CANCELLED` | The customer |
-| `PLACED`, `ACCEPTED` or `READY` → `CANCELLED` | The restaurant or an admin |
+```json
+{ "error": { "code": "OFFER_EXPIRED", "message": "The time to accept this offer has passed", "details": [] } }
+```
 
-## Payments
+## How each part works
 
-`POST /api/payments/webhook` takes the provider's signed event. The signature covers the exact bytes of the body, and expires after 5 minutes.
+### Orders (M2)
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> PLACED: customer orders
+    PLACED --> ACCEPTED: restaurant, once paid
+    ACCEPTED --> READY: restaurant
+    READY --> PICKED_UP: assigned rider
+    PICKED_UP --> DELIVERED: assigned rider
+    PLACED --> CANCELLED: customer, restaurant, admin
+    ACCEPTED --> CANCELLED: restaurant, admin
+    READY --> CANCELLED: restaurant, admin
+    DELIVERED --> [*]
+    CANCELLED --> [*]
+```
+
+- Any other step is a 409. A role that may never take a step gets a 403.
+- Every change is written to `order_events` in the same transaction, and the database checks the step again.
+- The same request with the same key returns the original order with 200 instead of 201. A different request with that key is a 409.
+
+### Payments (M6)
+
+The signature covers the exact bytes of the body and is valid for 5 minutes.
 
 | Event | Answer |
 |---|---|
-| Good | 200, and the order is marked paid. Its status does not change |
+| Good | 200, and the order is marked paid |
 | Repeated event ID | 200, and nothing changes |
-| Bad signature or old timestamp | 401 |
+| Forged signature or old timestamp | 401 |
 | Wrong amount | 409, and nothing is recorded |
 | For a cancelled order | 200. The payment is recorded and the order stays cancelled |
 
-## Rider locations
+The restaurant can accept only a paid order. A database constraint enforces it too.
 
-| Endpoint | Who | What it does |
-|---|---|---|
-| `POST /api/riders/:id/location` | That rider | Sends `{"lat", "lng"}`, every 5 seconds |
-| `GET /api/riders/:id` | That rider, admin | Shows online or offline, last seen and position |
+### Rider locations (M3)
 
-A rider is offline after 60 seconds without a ping, and online again with the next one. Pings go to Redis only.
+- One ping is four Redis writes in one round trip: position, last-seen time, last known record, and a message for live tracking.
+- One Lua script removes silent riders and then searches, so the nearest results are always riders who are online.
+- A rider is offline after 60 seconds without a ping, and online again with the next one.
 
-With the app limited to 1 CPU and 512 MB, 100 riders pinging every 5 seconds used about 4% of the CPU. The most it handled was about 6,000 pings per second.
+### Dispatch (M4)
 
-## Dispatch
-
-When an order becomes `READY`, the nearest online rider within 5 km who has room is offered it.
-
-| Endpoint | Who | What it does |
-|---|---|---|
-| `GET /api/riders/:id/offers` | That rider | Lists offers that can still be accepted |
-| `POST /api/riders/:id/offers/:offerId/accept` | That rider | Takes the order |
-
-- An offer lasts 30 seconds, then the order goes to the next rider. After everyone has been asked, it starts again.
-- With nobody free, the order waits. It is offered as soon as a delivery frees a place or a rider comes online.
-- **Batching:** a rider already collecting at the same restaurant gets the next order from there if the drop-offs are close and the detour is under 1 km. A nearer idle rider always goes first. `BATCHING_ENABLED=false` turns it off.
+- `READY` puts a job in the queue. The HTTP request never waits for dispatch.
+- The nearest online rider within 5 km who has room gets a 30-second offer. Then the next rider is asked, and after everyone has had a turn it starts again.
+- With nobody free, the order waits, and is offered as soon as a delivery frees a place or a rider comes online.
 - A late accept, a taken order or a full rider is a 409. Repeating a successful accept is a 200.
 
-### Simulator
+### Live tracking (M5)
 
-`scripts/simulate.ts` plays a whole evening through the public API. Riders move, ping and accept; customers order, pay and watch their order live.
-
-```sh
-npx tsx scripts/simulate.ts             # 200 orders in 2 minutes, 100 moving riders
-npx tsx scripts/simulate.ts --contest   # 300 orders in 2 minutes, 100 moving riders
-```
-
-It prints delivered orders, double assignments, capacity breaches, stuck orders and timings, and exits with 1 if anything is wrong. Add `--url` and `--secret` for a deployed server, or `--help` for every option. Riders ride 15 times faster than real ones, so orders arrive sooner than their ETA says.
-
-If connections break, it also says why and when. Broken connections all at one moment and no 502s point at the network between you and the server. Answers of 502 point at a restart of the app. Slow answers without breaks point at a busy server.
-
-### Load test
-
-The app was limited to 1 CPU and 512 MB, with Postgres 18 and Redis 8.2 beside it. Every order had a customer watching its stream.
-
-| Run | Delivered | Double assignments, capacity breaches, stuck | READY to offer: median, 99th percentile | Peak app memory |
-|---|---|---|---|---|
-| Contest: 300 orders in 2 minutes, every customer also asks support | 300 | 0, 0, 0 | 8 ms, 18 ms | 142 MB |
-| 200 orders, 10% of offers ignored, app and Redis killed midway | 200 | 0, 0, 0 | 9 ms, 2.1 s | 157 MB |
-| Burst: 300 orders in 5 seconds, for 200 places | 300 | 0, 0, 0 | 231 ms, 18.4 s | 166 MB |
-
-In the contest run the API answered in 2 ms (median) and 17 ms (99th percentile), and all 300 customers saw their order delivered. In the burst, 100 orders had to wait for a rider to finish a delivery. Support questions were answered by the template, without Gemini.
-
-"READY to offer" is read from the database, because the simulator only looks for offers once a second. [scripts/audit-dispatch.sql](scripts/audit-dispatch.sql) checks the stored result a second time, with seven queries that must all find 0.
-
-To repeat it with Docker:
+![A customer follows the rider on the map, with the ETA, the order's steps and support](docs/images/tracking.jpg)
 
 ```sh
-docker compose -f docker-compose.yml -f docker-compose.load.yml up --build -d --wait
-npx tsx scripts/simulate.ts --contest --questions 1
-docker compose exec app cat /sys/fs/cgroup/memory.peak
-docker compose exec -T postgres psql -U tomato -d tomato < scripts/audit-dispatch.sql
-```
-
-In PowerShell, the last line is `Get-Content scripts/audit-dispatch.sql | docker compose exec -T postgres psql -U tomato -d tomato`.
-
-## Live tracking
-
-`GET /api/orders/:id/track` is a stream of Server-Sent Events for the order's customer, restaurant, assigned rider or an admin.
-
-```sh
-curl -N -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/orders/$ORDER/track
-```
-
-```js
-const events = new EventSource(`/api/orders/${orderId}/track?token=${token}`);
-events.onmessage = ({ data }) => show(JSON.parse(data));
+curl -N -H "Authorization: Bearer $TOKEN" https://tomato-production-ad893690.up.railway.app/api/orders/$ORDER/track
 ```
 
 ```json
@@ -250,50 +255,17 @@ events.onmessage = ({ data }) => show(JSON.parse(data));
 }
 ```
 
-- Every message is complete. `type` is `snapshot` (first), `status`, `rider_assigned`, `location` or `heartbeat` (every 15 seconds).
-- `rider_location` is null until a rider is assigned and again once the order is finished.
-- After `DELIVERED` or `CANCELLED` the stream closes. A browser that reconnects gets a 204 and stops.
-- Browsers cannot send headers with `EventSource`, so this route also takes `?token=`. The server never logs it, but URLs can stay in browser history, so prefer the header elsewhere.
-- `GET /api/orders/:id` shows the same position and ETA.
-- Railway ends every request after 15 minutes. A browser reconnects by itself after 3 seconds and starts with a fresh snapshot, so nothing is missed.
+- `type` is `snapshot` (first), `status`, `rider_assigned`, `location` or `heartbeat` (every 15 seconds). Every message is complete, so a viewer who reconnects is up to date at once.
+- The stream closes after `DELIVERED` or `CANCELLED`.
+- Browsers cannot send headers with `EventSource`, so this route also takes `?token=`. The server never logs it.
+- **The ETA** estimates the road distance at city speed, a stop at each door, what is left of the cooking, and the rider's other order if they carry two.
 
-The customer screen of the showcase follows its order through this stream.
-
-With 300 streams and 100 riders pinging every 5 seconds, on 1 CPU and 512 MB, every update arrived. The median time from ping to viewer was 1 ms, the 99th percentile 5 ms, and peak memory 154 MB.
-
-## Showcase
-
-| Page | What to see |
-|---|---|
-| `/` | One-click logins for the customer, restaurant, three riders and operations |
-| `/demos` | Three guided demos: nearest rider, two orders on one trip, support |
-| `/proof` | Eight proofs with the real requests and answers, a small rush, and where to see M1 to M7 |
-
-The site has one-click sample logins, only with `EVAL_HOOKS_ENABLED=true`. Each visitor gets a private customer, restaurant and three riders, and the pages call the same API as everyone else.
-
-| Endpoint | What it does |
-|---|---|
-| `POST /api/demo/visits` | Creates the sample users. Returns their tokens and a visit key |
-| `GET /api/demo/visit` | The orders and riders of this visit |
-| `POST /api/demo/visit/casts` | Fresh sample users for one demo |
-| `POST /api/demo/visit/payments` | Signs a payment for one of the visit's own orders and sends it to the webhook |
-| `GET /api/demo/visit/late-orders` | Late orders of this visit and their reasons, for the Operations screen |
-| `POST /api/demo/visit/rush`, then `GET` | A rush of 10 riders and 30 orders, with counts from the database |
-| `DELETE /api/demo/visit` | Ends the visit |
-
-Everything except the first needs the visit key as a bearer token. The key opens nothing else, and nobody gets an admin token. A visit ends after 30 minutes without a visitor, or after 3 hours, and all its users and orders are deleted.
-
-The contest run was repeated with 20 visitors and two rushes at a time beside it, on 1 CPU and 512 MB: 300 of 300 orders delivered, no double assignment, READY to offer 16 ms (median) and 38 ms (99th percentile), 244 MB peak app memory.
-
-## Support
-
-`POST /api/support/ask` answers questions such as "where is my order?" and "why is it late?".
+### AI support (M7)
 
 ```json
+POST /api/support/ask
 { "question": "Why is it late?", "order_id": "0b8f6c1e-54c0-4c52-9d0b-6c1f1f6a2a11" }
 ```
-
-`order_id` is optional and defaults to your latest order. `message` works as another name for `question`.
 
 ```json
 {
@@ -304,20 +276,19 @@ The contest run was repeated with 20 visitors and two rushes at a time beside it
   "eta_at": "2026-12-26T09:06:55.000Z",
   "delay_reason": "KITCHEN_SLOW",
   "late_minutes": 12,
-  "source": "template"
+  "source": "ai"
 }
 ```
 
-Everything except `answer` comes straight from the database. With a `GEMINI_API_KEY`, Gemini writes the answer after looking the facts up with tools (`"source": "ai"`). If its answer does not match the facts, or there is no key, a timeout or a rate limit, a template built from the same facts is sent (`"source": "template"`).
+A status is never invented, for three reasons:
 
-A real answer from the live server, written by Gemini on 27 December 2026 for an order that had just been placed:
+1. **Facts come from the database.** Every field except `answer` is read directly, whatever the AI says.
+2. **The AI must use tools.** `get_order_status`, `get_order_eta` and `get_delay_reason` are its only sources, and each call checks that the order belongs to the caller.
+3. **Every answer is checked.** It must state the real status, and may not name a number, a cause or a promise that is not in the facts. Otherwise a sentence built from the same facts is sent, with `"source": "template"`. That also answers when no `GEMINI_API_KEY` is set.
 
-> **Where is my order?**
-> Your order is placed and waiting for the restaurant. It is expected to arrive in 25 minutes!
+Gemini receives the question, the order ID and these facts, never names, addresses or items. On its free tier, Google may use that text to improve its products.
 
-On Gemini's free tier, Google may use the text it receives to improve its products. It gets the question, the order ID and the facts above, but no names, addresses or items.
-
-`GET /api/admin/late-orders` lists late orders for ops, with a count for each reason:
+**Delay reasons for ops,** from `GET /api/admin/late-orders`:
 
 | Reason | Meaning |
 |---|---|
@@ -326,9 +297,23 @@ On Gemini's free tier, Google may use the text it receives to improve its produc
 | `KITCHEN_SLOW` | Cooking took too long |
 | `NO_RIDER_FOUND` | Ready, but no rider took it in time |
 | `RIDER_OFFLINE` | The rider has it, and has gone silent |
-| `RIDER_SLOW` | The delivery took, or will take, longer than normal for its distance |
+| `RIDER_SLOW` | The delivery takes longer than normal for its distance |
 
-## Rate limits
+## Bonus features
+
+### Batching
+
+A rider already collecting at a restaurant gets the next order from there when the drop-offs are within 1.5 km of each other and the detour is under 1 km. A nearer idle rider always goes first.
+
+### Surge-aware assignment
+
+![Six orders wait and nobody is near, so the search circle grows to 7 km](docs/images/surge.jpg)
+
+A surge starts at a restaurant when at least 5 ready orders wait and outnumber the free places nearby. The oldest order then goes first, and the search widens from 5 km to 6, 7 and 8 km. In a test with riders spread far apart, the median wait for a rider fell from **58 to 14 seconds**.
+
+Both only change who is asked. The locks, the 30 seconds and the capacity stay the same. `BATCHING_ENABLED` and `SURGE_ENABLED` turn them off.
+
+### Rate limiting
 
 | What | Limit per minute |
 |---|---|
@@ -336,72 +321,136 @@ On Gemini's free tier, Google may use the text it receives to improve its produc
 | Support questions of one user | 30 |
 | Login attempts for one email | 10 |
 | Logins and registrations from one address | 60 |
-| Demo orders from one address | 6, and 5 at a time for everyone |
 
-Above a limit the answer is 429, with a `Retry-After` header. The payment webhook, the eval hook and the users it creates are never limited, apart from their support questions.
+Above a limit the answer is 429 with `Retry-After`. The payment webhook and the eval hook are never limited, so no payment is lost and no test is slowed.
 
-To see a real 429, log in wrongly 11 times within a minute. In PowerShell:
+## Load results
 
-```powershell
-$url = 'https://tomato-production-ad893690.up.railway.app'
-$login = @{ email = 'nobody@example.com'; password = 'wrong-password' } | ConvertTo-Json
-1..11 | ForEach-Object {
-  try { Invoke-RestMethod "$url/api/auth/login" -Method Post -ContentType 'application/json' -Body $login }
-  catch { [int]$_.Exception.Response.StatusCode }
-}
-```
+The app ran on 1 CPU and 512 MB, with a customer watching every order live.
 
-Or in a Unix shell, with the `Retry-After` header:
+| Run | Delivered | Double assignments, over capacity, stuck | Peak app memory |
+|---|---|---|---|
+| **Contest:** 300 orders in 2 minutes, 100 riders | 300 of 300 | 0, 0, 0 | 142 MB |
+| **Failure:** 200 orders, 10% of offers ignored, app and Redis killed midway | 200 of 200 | 0, 0, 0 | 157 MB |
+| **Burst:** 300 orders in 5 seconds, for 200 places | 300 of 300 | 0, 0, 0 | 166 MB |
+
+- In the contest run, food ready to rider offered took 8 ms (median) and 18 ms (99th percentile). The API answered in 2 ms and 17 ms.
+- With 300 live streams and 100 moving riders, every update arrived: 1 ms (median) and 5 ms (99th percentile) from ping to viewer.
+- The contest run against the live server on 27 December 2026 also delivered 300 of 300, with no double assignment.
+- [scripts/audit-dispatch.sql](scripts/audit-dispatch.sql) checks the stored result independently, with seven queries that must all find 0.
+
+Repeat it against the live server, after `npm ci`:
 
 ```sh
-url=https://tomato-production-ad893690.up.railway.app
-for i in $(seq 11); do
-  curl -si "$url/api/auth/login" -H 'content-type: application/json' \
-    -d '{"email":"nobody@example.com","password":"wrong-password"}' | grep -iE '^HTTP|^retry-after'
-done
+npx tsx scripts/simulate.ts --contest --url https://tomato-production-ad893690.up.railway.app --secret whsec_aiopen_r2_test
 ```
 
-The first ten answers are 401 and the eleventh is 429. Only that email has to wait, for at most a minute.
+## Try it in the browser
 
-## Test the live server
+One click logs you in as a customer, a restaurant, one of three riders, or operations. Each visitor gets a private town, and every page uses the public API.
 
-From Windows PowerShell:
+![Operations sees the whole town from above, with every rider and every waiting order](docs/images/operations.jpg)
+
+| Page | What to see |
+|---|---|
+| [`/`](https://tomato-production-ad893690.up.railway.app) | Order from three kitchens and follow the rider |
+| [`/demos`](https://tomato-production-ad893690.up.railway.app/demos) | Four guided demos: nearest rider, batching, support, surge |
+| [`/proof`](https://tomato-production-ad893690.up.railway.app/proof) | Eight proofs with the real requests and answers, and a small rush |
+| [`/system`](https://tomato-production-ad893690.up.railway.app/system) | Health of the parts |
+
+## Run it
+
+```sh
+docker compose up --build -d --wait
+```
+
+Then open http://localhost:3000. For the sample logins and the test hook, put `EVAL_HOOKS_ENABLED=true` in `.env` first. Stop with `docker compose down`.
+
+<details>
+<summary><b>Develop without rebuilding the image</b></summary>
+
+Needs Node.js 22 and Docker. Copy `.env.example` to `.env` first.
+
+```sh
+npm ci
+npm run services   # Postgres and Redis, opened to this machine
+npm run dev        # API and worker on port 3000
+npm run dev:web    # frontend on port 5173, in a second terminal
+```
+
+If a port is taken, set `POSTGRES_PORT` or `REDIS_PORT` in `.env`, and use the same port in `DATABASE_URL` or `REDIS_URL`.
+
+</details>
+
+**Settings** are environment variables, described in [.env.example](.env.example). The server checks them at startup and lists every problem at once.
+
+| Variable | Meaning |
+|---|---|
+| `DATABASE_URL`, `REDIS_URL` | Where Postgres and Redis are |
+| `JWT_SECRET`, `PAYMENT_WEBHOOK_SECRET` | Sign tokens, verify payments |
+| `EVAL_HOOKS_ENABLED` | Turns on `POST /api/eval/actors` and the sample logins |
+| `DISPATCH_RADIUS_KM`, `OFFER_SECONDS` | 5 km and 30 seconds |
+| `BATCHING_ENABLED`, `SURGE_ENABLED` | Both on |
+| `GEMINI_API_KEY` | Lets AI word the support answers |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Create the admin at startup |
+
+**Deployed on Railway** from the [Dockerfile](Dockerfile), with Postgres and Redis beside it. Migrations run at startup.
+
+## Test it
+
+```sh
+npm run services
+npm run check      # lint, types, tests and build
+```
+
+The tests use a real Postgres and Redis. They recreate the database `tomato_test` and empty Redis database 15. GitHub Actions runs the same checks on every push, then builds and starts the Docker image.
+
+Some of the races they cover:
+
+- 50 riders accept one order at the same moment, and exactly one wins
+- 30 orders are dispatched at once to a rider with room for 2, who gets 2
+- An accept runs out of time while it waits for a lock, and is refused
+- The same payment event arrives 20 times at once, and counts once
+- An order is accepted and cancelled at the same moment, and ends in one valid state
+
+Check the live server from Windows PowerShell:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1
+powershell -ExecutionPolicy Bypass -File scripts\test-live.ps1 -WaitForTimeout -WaitForOffline
 ```
 
-Two slower checks are optional: `-WaitForTimeout` ignores an offer until it moves to the next rider, and `-WaitForOffline` watches a silent rider go offline.
+[scripts/show-features.ps1](scripts/show-features.ps1) walks through the main features with an explanation of each.
 
-It stops with "deploy not finished" if the server does not have the newest routes yet.
+The simulator plays a whole evening through the public API: riders move, ping and accept, and customers order, pay and watch.
 
-To watch the main features step by step, with an explanation of each:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\show-features.ps1
+```sh
+npx tsx scripts/simulate.ts             # 200 orders, 100 moving riders
+npx tsx scripts/simulate.ts --contest   # 300 orders in 2 minutes
 ```
 
-It takes about a minute and ends with "Everything worked."
-
-## How it fits together
-
-One process runs the HTTP API and the BullMQ worker. Postgres is the source of truth. Redis holds rider positions and the job queue.
+## Code map
 
 ```
-migrations/     SQL files, applied in order at startup
-src/main.ts     starts the server and handles stop signals
-src/server.ts   starts each part in order and closes them in reverse
-src/app.ts      the Fastify app: routes, docs, errors, static files
-src/shared/     config, database, migrations, Redis, errors, logging
-src/modules/    one folder per feature
-src/worker/     background jobs
-web/            React frontend
-tests/          tests
-scripts/        simulator, database audit, live server checks
+migrations/              SQL files, applied in order at startup
+src/
+  main.ts, server.ts     start each part in order, close them in reverse
+  app.ts                 routes, docs, errors, static files
+  shared/                config, database, Redis, errors, rate limits
+  worker/                queue worker: dispatch, sweep, heartbeat
+  modules/
+    auth/                accounts, tokens, role guards
+    orders/              creation and the state machine
+    payments/            signed webhook
+    locations/           Redis GEO store
+    dispatch/            offers, queue, batching, surge
+    tracking/            SSE stream and ETA
+    support/             AI support and delay reasons
+    eval/                test hook
+    demo/                sample users for the web app
+web/                     React app
+tests/                   integration and unit tests
+scripts/                 simulator, database audit, live checks
+docs/                    brief, design decisions, architecture
 ```
 
-Every error has the same shape, and every response has an `X-Request-Id` header that matches the logs:
-
-```json
-{ "error": { "code": "NOT_FOUND", "message": "No route for GET /nope", "details": [] } }
-```
+The reason behind each choice is in [docs/decisions.md](docs/decisions.md).
