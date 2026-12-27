@@ -4,13 +4,12 @@ import {
   describeUpdate,
   etaFigure,
   headlineFor,
+  lateMinutes,
   type LiveUpdate,
   progress,
   RESTAURANT_AT,
-  ripeness,
 } from '../web/src/track/describeOrder.js';
 import { type Following, receive } from '../web/src/track/following.js';
-import { readTicket, writeTicket } from '../web/src/track/ticket.js';
 
 const north = (km: number) => ({ lat: 18.52 + km / 111.195, lng: 73.85 });
 const plan = {
@@ -65,12 +64,16 @@ describe('Track page wording', () => {
   });
 });
 
-describe('ripeness', () => {
-  it('is red only once the order is late', () => {
-    expect(ripeness(plan, minutesIn(5))).toBe('green');
-    expect(ripeness(plan, minutesIn(39))).toBe('turning');
-    expect(ripeness(plan, minutesIn(40))).toBe('turning');
-    expect(ripeness(plan, minutesIn(41))).toBe('ripe');
+describe('being late', () => {
+  it('compares the expected arrival with the promise', () => {
+    expect(lateMinutes(plan, update({ eta_at: minutesIn(39).toISOString() }), minutesIn(5))).toBe(0);
+    expect(lateMinutes(plan, update({ eta_at: minutesIn(52).toISOString() }), minutesIn(5))).toBe(12);
+  });
+
+  it('counts until the moment of delivery, and never for a cancelled order', () => {
+    const at = minutesIn(43);
+    expect(lateMinutes(plan, update({ status: 'DELIVERED', eta_at: null }), at)).toBe(3);
+    expect(lateMinutes(plan, update({ status: 'CANCELLED', eta_at: null }), at)).toBe(0);
   });
 });
 
@@ -126,16 +129,5 @@ describe('the timeline', () => {
       update({ type: 'snapshot', status: 'READY' }),
     );
     expect(result?.timeline.at(-1)?.text).toBe('Food is ready');
-  });
-});
-
-describe('the link', () => {
-  it('survives being written and read', () => {
-    const ticket = { orderId: 'o-1', token: 'a.b+c/d=', isDemo: true };
-    expect(readTicket(writeTicket(ticket))).toEqual(ticket);
-  });
-
-  it.each(['', '#', '#order=1', '#token=1'])('is ignored when incomplete: "%s"', (hash) => {
-    expect(readTicket(hash)).toBeNull();
   });
 });

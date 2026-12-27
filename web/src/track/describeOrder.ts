@@ -45,14 +45,11 @@ export function etaFigure({ eta_minutes }: LiveUpdate): { figure: string; unit: 
     : { figure: String(eta_minutes), unit: 'min' };
 }
 
-export type Ripeness = 'green' | 'turning' | 'ripe';
-
-/** How much of the promised time is used up. Ripe means late, and nothing else does. */
-export function ripeness(plan: OrderPlan, at: Date): Ripeness {
-  const start = Date.parse(plan.created_at);
-  const used = (at.getTime() - start) / (Date.parse(plan.promised_at) - start);
-  if (used > 1) return 'ripe';
-  return used > 0.7 ? 'turning' : 'green';
+/** Minutes after the promised time that it arrived, or is expected to. 0 when it is not late. */
+export function lateMinutes(plan: OrderPlan, { status, eta_at }: LiveUpdate, at: Date): number {
+  if (status === 'CANCELLED') return 0;
+  const arrival = eta_at === null ? at.getTime() : Date.parse(eta_at);
+  return Math.max(0, Math.ceil((arrival - Date.parse(plan.promised_at)) / 60_000));
 }
 
 /** Where the restaurant sits on the line, as a share of its length. */
@@ -82,7 +79,7 @@ export function progress(plan: OrderPlan, update: LiveUpdate, approachKm: number
   return RESTAURANT_AT * share(approachKm);
 }
 
-const distance = (km: number) =>
+export const distance = (km: number) =>
   km < 0.995 ? `${Math.round(km * 100) * 10} m` : `${km.toFixed(1)} km`;
 
 const STATUS_TEXT: Record<OrderStatus, string> = {

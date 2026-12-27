@@ -88,7 +88,12 @@ Postgres is the source of truth for orders, offers, payments and rider load. Red
 - Delay reasons are classified by plain rules, not the LLM.
 
 **Frontend**
-- It must look hand-designed: our own design tokens for colour, type and spacing. No purple gradients, emoji icons, generic card grids or default component-library look.
+- It feels like a modern food delivery app, with the brand name "Tomato" and our own tomato logo. Use common food-app patterns only: never copy Zomato's logo, wordmark, icons, images, text or exact layouts.
+- Colours: tomato red `#D3361F` for the logo, main buttons, active steps and the rider's route. Page `#EFEAE2`, cards `#FAF7F2`, borders `#DDD5C9`, text `#2B2523`. Purple `#6B4E8E` on less than 10% of the screen: support chat, batched orders and selected states. Green for delivered. Amber plus the word "Late" for late orders.
+- No purple gradients, emoji, stock photos or default component-library look. Food pictures are our own drawings. All values come from the design tokens.
+- Text meets WCAG AA contrast, and nothing is shown by colour alone. Pages work on phones and by keyboard, with loading, empty, error and reconnecting states.
+- One heading font (Baloo 2) and one body font (Anek Latin), both served from our app.
+- Animations explain something, last 150 to 400 ms, move only transform and opacity, and respect "reduce motion". They never delay or fake real data.
 - Show me the visual direction before coding it.
 - The backend comes first. Never delay or weaken a mandatory item for UI work.
 

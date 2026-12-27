@@ -1,0 +1,104 @@
+.home {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.home-hello {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-6);
+  align-items: end;
+}
+
+.home-hello h1 {
+  max-inline-size: 18ch;
+  margin-block-end: var(--space-4);
+  font-size: clamp(2.25rem, 5vw, 3.75rem);
+  line-height: 1.02;
+}
+
+.home-hello p {
+  max-inline-size: 52ch;
+}
+
+.home-road {
+  border-block-end: 8px solid var(--tomato);
+}
+
+.home-scooter {
+  display: block;
+  margin-block-end: -6px;
+  animation: arrive 400ms var(--ease) both;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateX(-5rem);
+  }
+}
+
+.logins {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-4);
+  margin-block: var(--space-4);
+}
+
+.home-short {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.login {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-4);
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 6.5rem;
+  padding: var(--space-4);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: start;
+}
+
+.login svg {
+  grid-row: span 2;
+}
+
+.login:hover {
+  border-color: var(--ink);
+}
+
+.login-name {
+  align-self: end;
+  font-family: var(--font-head);
+  font-size: var(--text-l);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.login-does {
+  align-self: start;
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+  line-height: 1.3;
+}
+
+@media (max-width: 44rem) {
+  .home {
+    gap: var(--space-5);
+  }
+
+  .home-hello {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .login {
+    min-block-size: 0;
+  }
+}

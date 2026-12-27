@@ -12,6 +12,9 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { type Caller, registerTokens } from './modules/auth/tokens.js';
 import { Demos } from './modules/demo/demo.js';
 import { demoRoutes } from './modules/demo/demo.routes.js';
+import { Rushes } from './modules/demo/rush.js';
+import { visitRoutes } from './modules/demo/visits.routes.js';
+import { Visits } from './modules/demo/visits.js';
 import type { DispatchSignals } from './modules/dispatch/dispatch-queue.js';
 import { dispatchRoutes } from './modules/dispatch/dispatch.routes.js';
 import { evalRoutes } from './modules/eval/eval.routes.js';
@@ -72,6 +75,20 @@ export function createApp(
   return app;
 }
 
+/** Every address the frontend has a page for, besides "/". */
+const PAGES = [
+  '/customer',
+  '/restaurant',
+  '/rider/1',
+  '/rider/2',
+  '/rider/3',
+  '/operations',
+  '/demos',
+  '/proof',
+  '/track',
+  '/system',
+];
+
 export interface AppDependencies {
   config: Pick<
     Config,
@@ -107,6 +124,7 @@ export async function registerRoutes(
         { name: 'payments', description: 'Signed events from the payment provider' },
         { name: 'support', description: 'Questions about orders, and late orders' },
         { name: 'eval', description: 'Test hooks, present only when switched on' },
+        { name: 'demo', description: 'The showcase, present only when switched on' },
         { name: 'system', description: 'Service status' },
       ],
       components: {
@@ -154,6 +172,13 @@ export async function registerRoutes(
     await app.register(evalRoutes(db));
     const demos = new Demos({ app, db, webhookSecret: config.paymentWebhookSecret });
     await app.register(demoRoutes(demos, limiter, addressOf));
+    const visits = new Visits({
+      app,
+      db,
+      locations,
+      webhookSecret: config.paymentWebhookSecret,
+    });
+    await app.register(visitRoutes(visits, new Rushes(app, db, visits), limiter, addressOf));
   }
 
   if (webRoot !== undefined) {
@@ -172,7 +197,9 @@ export async function registerRoutes(
         }
       },
     });
-    // The page itself decides what to show for this address.
-    app.get('/system', { schema: { hide: true } }, (_request, reply) => reply.sendFile('index.html'));
+    // The page itself decides what to show for these addresses.
+    for (const path of PAGES) {
+      app.get(path, { schema: { hide: true } }, (_request, reply) => reply.sendFile('index.html'));
+    }
   }
 }

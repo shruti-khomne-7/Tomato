@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { FastifyInstance, InjectOptions } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { Database } from '../../shared/db.js';
 import type { Location } from '../../shared/location.js';
 import { RateLimitError } from '../../shared/rate-limit.js';
@@ -10,6 +10,7 @@ import { createActors } from '../eval/eval.service.js';
 import type { Order, OrderStatus } from '../orders/orders.schema.js';
 import { changeStatus } from '../orders/orders.service.js';
 import { signPayload } from '../payments/signature.js';
+import { type Requester, requesterFor } from './requests.js';
 
 /** Each demo pings about once a second, so a few at a time are plenty for a small server. */
 const MAX_RUNNING = 5;
@@ -50,7 +51,11 @@ export class Demos {
   private readonly stopping = new AbortController();
   private starting = 0;
 
-  constructor(private readonly deps: DemoDependencies) {}
+  private readonly request: Requester;
+
+  constructor(private readonly deps: DemoDependencies) {
+    this.request = requesterFor(deps.app);
+  }
 
   async start(): Promise<{ order_id: string; token: string }> {
     if (this.running.size + this.starting >= MAX_RUNNING || this.stopping.signal.aborted) {
@@ -59,7 +64,7 @@ export class Demos {
     this.starting += 1;
     try {
       const cast = await this.cast();
-      const order = await this.request<Order>(cast.customer, 'POST', '/api/orders', {
+      const order = await this.request<Order>(cast.customer.token, 'POST', '/api/orders', {
         headers: { 'idempotency-key': randomUUID() },
         payload: {
           restaurant_id: cast.restaurant.id,
@@ -127,7 +132,7 @@ export class Demos {
 
     const offer = await this.waitForOffer(rider, order.id);
     await this.pause(2);
-    await this.request(rider, 'POST', `/api/riders/${rider.id}/offers/${offer.offer_id}/accept`);
+    await this.request(rider.token, 'POST', `/api/riders/${rider.id}/offers/${offer.offer_id}/accept`);
 
     await this.ride(rider, cast.riderStart, cast.kitchen, PICKUP_STEPS);
     await this.pause(1);
@@ -159,7 +164,7 @@ export class Demos {
     const until = Date.now() + OFFER_WITHIN_MS;
     while (Date.now() < until) {
       const url = `/api/riders/${rider.id}/offers`;
-      const { offers } = await this.request<{ offers: OpenOffer[] }>(rider, 'GET', url);
+      const { offers } = await this.request<{ offers: OpenOffer[] }>(rider.token, 'GET', url);
       const offer = offers.find(({ order_id }) => order_id === orderId);
       if (offer) return offer;
       await this.pause(0.5);
@@ -178,33 +183,15 @@ export class Demos {
   }
 
   private moveRider(rider: Person, position: Location): Promise<unknown> {
-    return this.request(rider, 'POST', `/api/riders/${rider.id}/location`, { payload: position });
+    return this.request(rider.token, 'POST', `/api/riders/${rider.id}/location`, { payload: position });
   }
 
   private setStatus(orderId: string, status: OrderStatus, person: Person): Promise<unknown> {
-    return this.request(person, 'POST', `/api/orders/${orderId}/status`, { payload: { status } });
+    return this.request(person.token, 'POST', `/api/orders/${orderId}/status`, { payload: { status } });
   }
 
   private async pause(steps: number): Promise<void> {
     await sleep(steps * (this.deps.stepMs ?? 1_000), undefined, { signal: this.stopping.signal });
-  }
-
-  private async request<T>(
-    person: Person | null,
-    method: 'GET' | 'POST',
-    url: string,
-    { headers, payload }: Pick<InjectOptions, 'headers' | 'payload'> = {},
-  ): Promise<T> {
-    const response = await this.deps.app.inject({
-      method,
-      url,
-      headers: { ...headers, ...(person && { authorization: `Bearer ${person.token}` }) },
-      ...(payload !== undefined && { payload }),
-    });
-    if (response.statusCode >= 300) {
-      throw new Error(`Demo request ${method} ${url} was answered ${response.statusCode}`);
-    }
-    return response.json<T>();
   }
 
   /**

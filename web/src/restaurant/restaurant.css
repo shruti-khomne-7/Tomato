@@ -1,0 +1,79 @@
+.kitchen {
+  display: grid;
+  gap: var(--space-5);
+}
+
+/* Each column is as tall as its tickets, like a rail above the counter. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.columns h2 {
+  padding-block-end: var(--space-2);
+  border-block-end: 4px solid var(--ink);
+}
+
+.columns section > ul {
+  display: grid;
+  gap: var(--space-4);
+  padding-block-start: var(--space-4);
+}
+
+.ticket {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0 0 var(--round-s) var(--round-s);
+  animation: hang var(--calm) var(--ease);
+}
+
+@keyframes hang {
+  from {
+    opacity: 0;
+    transform: translateY(-1rem);
+  }
+}
+
+.ticket-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-soft);
+}
+
+.ticket-head strong {
+  color: var(--ink);
+}
+
+.ticket-items {
+  padding-block: var(--space-2);
+  border-block: 1px dashed var(--ink-soft);
+  font-weight: 650;
+}
+
+.ticket-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ticket-buttons .button {
+  flex: 1;
+  padding-inline: var(--space-3);
+}
+
+@media (max-width: 64rem) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

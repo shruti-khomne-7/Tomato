@@ -10,7 +10,7 @@ The brief is in [docs/BRIEF.md](docs/BRIEF.md) and the reasons behind the design
 
 | Try it | How |
 |---|---|
-| Watch an order being delivered, without an account | Open the [live page](https://tomato-production-ad893690.up.railway.app) and press "Watch a demo order" |
+| Order food and follow the rider, without an account | Open the site and log in as a sample user. See [Showcase](#showcase) |
 | Contest load against the live server | `npx tsx scripts/simulate.ts --contest --url https://tomato-production-ad893690.up.railway.app --secret whsec_aiopen_r2_test`, after `npm ci` |
 | Everything on your machine | [Run it](#run-it) |
 | Tests | [Check](#check) |
@@ -73,7 +73,7 @@ Only port 3000 is opened on your machine. Postgres and Redis stay inside the Com
 
 | Address | What it is |
 |---|---|
-| http://localhost:3000 | Track page |
+| http://localhost:3000 | Showcase |
 | http://localhost:3000/system | System page |
 | http://localhost:3000/docs | API docs |
 | http://localhost:3000/health | Health check |
@@ -262,13 +262,33 @@ events.onmessage = ({ data }) => show(JSON.parse(data));
 - `GET /api/orders/:id` shows the same position and ETA.
 - Railway ends every request after 15 minutes. A browser reconnects by itself after 3 seconds and starts with a fresh snapshot, so nothing is missed.
 
-### Track page
-
-The page at `/` follows one order through this stream. "Watch a demo order" calls `POST /api/demo/orders`, which exists only with `EVAL_HOOKS_ENABLED=true`. The server then plays the customer, restaurant, rider and payment provider, each through the same routes and checks as everyone else, webhook signature included.
-
-To follow another order, open `/#order=<order id>&token=<token>`. Nothing after `#` is ever sent to the server. The colour goes from green to red as the promised time is used up, and red always means late.
+The customer screen of the showcase follows its order through this stream.
 
 With 300 streams and 100 riders pinging every 5 seconds, on 1 CPU and 512 MB, every update arrived. The median time from ping to viewer was 1 ms, the 99th percentile 5 ms, and peak memory 154 MB.
+
+## Showcase
+
+| Page | What to see |
+|---|---|
+| `/` | One-click logins for the customer, restaurant, three riders and operations |
+| `/demos` | Three guided demos: nearest rider, two orders on one trip, support |
+| `/proof` | Eight proofs with the real requests and answers, a small rush, and where to see M1 to M7 |
+
+The site has one-click sample logins, only with `EVAL_HOOKS_ENABLED=true`. Each visitor gets a private customer, restaurant and three riders, and the pages call the same API as everyone else.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/demo/visits` | Creates the sample users. Returns their tokens and a visit key |
+| `GET /api/demo/visit` | The orders and riders of this visit |
+| `POST /api/demo/visit/casts` | Fresh sample users for one demo |
+| `POST /api/demo/visit/payments` | Signs a payment for one of the visit's own orders and sends it to the webhook |
+| `GET /api/demo/visit/late-orders` | Late orders of this visit and their reasons, for the Operations screen |
+| `POST /api/demo/visit/rush`, then `GET` | A rush of 10 riders and 30 orders, with counts from the database |
+| `DELETE /api/demo/visit` | Ends the visit |
+
+Everything except the first needs the visit key as a bearer token. The key opens nothing else, and nobody gets an admin token. A visit ends after 30 minutes without a visitor, or after 3 hours, and all its users and orders are deleted.
+
+The contest run was repeated with 20 visitors and two rushes at a time beside it, on 1 CPU and 512 MB: 300 of 300 orders delivered, no double assignment, READY to offer 16 ms (median) and 38 ms (99th percentile), 244 MB peak app memory.
 
 ## Support
 

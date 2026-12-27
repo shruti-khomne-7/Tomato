@@ -150,6 +150,7 @@ index that prevent double assignment are the same code for every offer.
 | Login attempts for one email | 10 |
 | Logins and registrations from one address | 60 |
 | Demo orders from one address | 6 |
+| Showcase visits from one address, in 10 minutes | 20 |
 
 - **Limits follow the user, not the address,** because a whole office or a load test can share one address. Only password requests and demo orders are counted by address, as nobody is signed in yet.
 - **Never limited:** the payment webhook, because a refused payment event could be lost, the eval hook, and the users it creates. Those users carry a mark in their signed token. Only support questions count for them too, because everyone shares one Gemini quota.
@@ -164,6 +165,17 @@ index that prevent double assignment are the same code for every offer.
 - **Demos take place in the Arabian Sea,** each at another spot. Riders are only offered orders within 5 km, so a demo can never take an order from a real rider or a load test, nor lose its own to one.
 - **At most 5 run at once,** because each sends a ping every second.
 - **An interrupted demo is closed.** When the server stops, its order is cancelled, or delivered if the food was already picked up. Only a crash can leave one open.
+
+## Showcase visits
+
+- **Visitors get sample users, never an admin.** The browser holds the tokens of its own five users and a random visit key. The database keeps only a hash of the key.
+- **The pages use the public API.** Only three things need the server's help: creating the users, listing a visit's orders, and signing payments, because the webhook secret must not reach a browser.
+- **Every group of users gets its own place in the open Indian Ocean,** about 50 km from the next. Riders are offered orders within 5 km, so visits cannot meet each other or a contest order.
+- **The riders' phones are the visitor's browser.** It pings every 5 seconds while the page is open. When it closes, the riders go offline like real ones, and the server has nothing to do.
+- **Limits:** 60 visits at once, 20 new ones per address in 10 minutes, 60 groups of users per visit, and the normal limit of 600 requests a minute per user.
+- **The rush runs on the server,** so that a slow phone can still show 30 orders. At most two run at once, and their counts come from the database, not from the players.
+- **Operations is not an admin.** It uses the same delay rules as `/api/admin/late-orders`, on the orders of its own visit only.
+- **Clean-up survives a restart,** because visits are rows in Postgres. Once a minute, visits that nobody has looked at for 30 minutes are deleted with everything in them.
 
 ## Requests
 
